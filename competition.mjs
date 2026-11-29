@@ -56,8 +56,10 @@ export function singlesServiceSide(server, score) {
 }
 
 export function matchFinished(score,points=11){
+ const leader=Math.max(...score);
+ if(points===5||points===7)return leader>=points;
  const goal=points===21?21:11,cap=goal===21?30:15;
- return Math.max(...score)>=cap||(Math.max(...score)>=goal&&Math.abs(score[0]-score[1])>=2);
+ return leader>=cap||(leader>=goal&&Math.abs(score[0]-score[1])>=2);
 }
 export function rankName(rating){
  return rating<900?'青铜':rating<1100?'白银':rating<1300?'黄金':rating<1500?'铂金':rating<1700?'钻石':rating<1900?'大师':'传奇';
@@ -80,7 +82,7 @@ export function parseCareer(raw){
    rivals[id]=rival;
   }
   for(const [id,r] of Object.entries(p.bestRounds||{}))if(/^[a-z][a-zA-Z0-9]{0,35}$/.test(id)&&Number.isInteger(r))bestRounds[id]=clamp(r,0,5);
-  return {rivals,bestRounds,rating:clamp(Math.round(p.rating),100,3000),played,wins,streak:Math.min(wins,integer(p.streak)),bestStreak:Math.min(wins,integer(p.bestStreak)),history:Array.isArray(p.history)?p.history.filter(h=>typeof h.id==='string'&&Array.isArray(h.score)&&h.score.length===2&&h.score.every(n=>Number.isInteger(n)&&n>=0&&n<=30)&&Number.isFinite(h.delta)&&Number.isFinite(h.rating)&&OPPONENT_LEVELS[h.level]).slice(0,8):[],trophies};
+  return {rivals,bestRounds,rematchWin:p.rematchWin===true,rating:clamp(Math.round(p.rating),100,3000),played,wins,streak:Math.min(wins,integer(p.streak)),bestStreak:Math.min(wins,integer(p.bestStreak)),history:Array.isArray(p.history)?p.history.filter(h=>typeof h.id==='string'&&Array.isArray(h.score)&&h.score.length===2&&h.score.every(n=>Number.isInteger(n)&&n>=0&&n<=30)&&Number.isFinite(h.delta)&&Number.isFinite(h.rating)&&OPPONENT_LEVELS[h.level]).slice(0,8):[],trophies};
  }catch{return freshCareer();}
 }
 // Local-only Elo. Completed IDs make remounting a result idempotent.
@@ -89,6 +91,7 @@ export function settleMatch(career,{id,level='normal',score,points=11,mode='matc
  const won=score[0]>score[1],expected=1/(1+10**((opponentLevel(level).rating-career.rating)/400));
  const delta=Math.round(32*(Number(won)-expected)),rating=clamp(career.rating+delta,100,3000),streak=won?career.streak+1:0;
  const rivals={...career.rivals},bestRounds={...career.bestRounds};
+ const rematchWin=Boolean(career.rematchWin||(won&&rivals[opponentId]?.lastWon===false));
  if(opponentId){
   const prior=rivals[opponentId]||{wins:0,losses:0};
   const record={...prior,wins:prior.wins+Number(won),losses:prior.losses+Number(!won),lastWon:won};
@@ -98,5 +101,5 @@ export function settleMatch(career,{id,level='normal',score,points=11,mode='matc
  }
  if(eventId)bestRounds[eventId]=Math.max(bestRounds[eventId]||0,round+Number(won));
  const history=[{id,level,opponentId,eventId,highlight,score:[...score],delta:rating-career.rating,rating,date},...career.history].slice(0,8);
- return {career:{rivals,bestRounds,rating,played:career.played+1,wins:career.wins+Number(won),streak,bestStreak:Math.max(streak,career.bestStreak),history,trophies:{...(career.trophies||{})}},delta:rating-career.rating,applied:true};
+ return {career:{rivals,bestRounds,rematchWin,rating,played:career.played+1,wins:career.wins+Number(won),streak,bestStreak:Math.max(streak,career.bestStreak),history,trophies:{...(career.trophies||{})}},delta:rating-career.rating,applied:true};
 }

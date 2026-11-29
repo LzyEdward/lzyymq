@@ -21,6 +21,9 @@ const known={
  duckCaptain:['DUCKY','POND',2,'crop','#ffe9d7'],wideLens:['COOL KID','LOL',6,'part','#ffe9d7'],
  bunny:['HOP FAST','BUNNY',6,'wave','#f2d3c2'],rooster:['COCK-A-DOODLE','KING',1,'crew','#ffe7d6'],
  shuttle:['SHUTTLE HEAD','BIRDIE',4,'sweep','#ffe9d7'],
+ catScout:['COURT CAT','PAWS',5,'crop','#ffe9d7'],frogKeeper:['NET FROG','POND',4,'crop','#ffe9d7'],
+ orbitHelmet:['ORBIT','DEFENSE',3,'crew','#ffe9d7'],cornerCrown:['FOUR CORNERS','CROWN',1,'part','#ffe9d7'],
+ sliceBolt:['SIDE FLASH','BOLT',0,'sweep','#ffe9d7'],
  leeZiiJia:['LEE Z J','MAS',6,'part','#ffead7'],jonatan:['CHRISTIE J','INA',4,'sweep','#f2d6c0']
 };
 const codes={'中国':'CHN','马来西亚':'MAS','印度尼西亚':'INA','丹麦':'DEN','日本':'JPN','中国台北':'TPE','韩国':'KOR','印度':'IND','泰国':'THA','中国香港':'HKG','德国':'GER','法国':'FRA','新加坡':'SGP','英格兰':'ENG'};

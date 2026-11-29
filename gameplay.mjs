@@ -78,14 +78,23 @@ export const SHOT_DEPTHS = Object.freeze({ clear: -5.85, drive: -4.7, drop: -1.1
 
 // A technique supplies a sensible landing only until the player sets a point.
 // Cross-court means opposite the *contact lane*, not opposite camera yaw.
-export function techniqueTarget({position={x:0,z:3},aim=0,kind='clear',manual=null}={}){
+export function techniqueTarget({position={x:0,z:3},aim=0,kind='clear',manual=null,opponent=null}={}){
  if(manual)return {...manual};
  const cross=['netcross','slicesmash','slicedrop'].includes(kind);
  const side=Math.abs(position.x)>.3?-Math.sign(position.x):Math.abs(aim)>.2?Math.sign(aim):-1;
- const straight=['net','drop'].includes(kind)&&Math.abs(aim)<.05?position.x*.94/2.45:aim;
+ let straight=['net','drop'].includes(kind)&&Math.abs(aim)<.05?position.x*.94/2.45:aim;
+ if(kind==='smash'&&Math.abs(aim)<.05){
+  const lane=Math.abs(position.x)>.7?Math.sign(position.x):opponent?.x>.14?-1:1;
+  const line=lane*2.14;
+  // Use the open straight lane, or hit into the hip when the defender covers it.
+  const body=(opponent?.x??0)+lane*.34;
+  straight=(opponent&&Math.abs(line-opponent.x)<.95?body:line)/2.45;
+ }
  const attack=kind==='smash'||kind==='slicesmash';
  const killDepth=-clamp(position.z*1.60/Math.max(.22,(position.y??1.9)-1.60)+.38,1.3,5.85);
- const depth=kind==='netkill'?killDepth:attack?SHOT_DEPTHS[kind]-clamp((position.z-3.35)*.66,0,1.7):null;
+ const deep=clamp((position.z-3.35)*.66,0,1.7);
+ const powerMargin=kind==='smash'?clamp((position.z-2.9)*.2,0,.55):0;
+ const depth=kind==='netkill'?killDepth:attack?SHOT_DEPTHS[kind]-deep-powerMargin:null;
  return shotTarget({aim:cross?side*.90:straight,depth,kind});
 }
 

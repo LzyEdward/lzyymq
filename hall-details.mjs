@@ -80,6 +80,30 @@ export function dressHall(T,scene,mergeGeometries){
   for(const yy of [.762,.770,.778]){const rib=mesh(new T.TorusGeometry(.0293,.0012,4,20),webbing,bottleX,yy,zz);rib.rotation.x=Math.PI/2;}
   mesh(new T.CylinderGeometry(.0551,.0571,.08,16,1,true),piping,bottleX,.60,zz);
  }
+ // Low service-judge station on the opposite side of the net from the umpire.
+ const judgeX=-5.3,judgeZ=-.93;
+ box(.68,.038,.61,wood,judgeX,.46,judgeZ);
+ box(.05,.44,.49,dark,judgeX-.25,.22,judgeZ);
+ box(.05,.44,.49,dark,judgeX+.25,.22,judgeZ);
+ box(.67,.36,.044,wood,judgeX,.67,judgeZ-.25);
+ box(.035,1.03,.04,dark,judgeX-.28,.525,judgeZ-.29);
+ box(.035,1.03,.04,dark,judgeX+.28,.525,judgeZ-.29);
+ box(.74,.014,.69,rubber,judgeX,.007,judgeZ);
+
+ // Courtside boundary trim and officials' clipboards, outside the runoff.
+ for(const side of [-1,1]){
+  const deskX=side*6.0,deskZ=-8.2;
+  box(1.32,.047,.59,wood,deskX,.77,deskZ);
+  for(const leg of [-1,1]){
+   box(.05,.72,.48,dark,deskX+leg*.54,.38,deskZ);
+   box(.16,.03,.62,rubber,deskX+leg*.54,.015,deskZ);
+  }
+  box(1.19,.36,.028,dark,deskX,.52,deskZ+.265);
+  const board=box(.27,.018,.33,rubber,deskX+side*.28,.805,deskZ);
+  const paper=box(.22,.002,.26,white,deskX+side*.28,.815,deskZ);
+  board.rotation.y=paper.rotation.y=side*.2;
+  bar(v(deskX,.779,deskZ-.14),v(deskX+.08,.94,deskZ-.10),.01);
+ }
  // Wall skirting, acoustic-panel joints and grounded practical equipment.
  for(const side of [-1,1]){
   box(ARENA.width-1,.13,.07,dark,0,.065,side*(ARENA.halfLength-.41));
@@ -96,7 +120,7 @@ export function dressHall(T,scene,mergeGeometries){
  // Baked soft contact shadows for furniture that doesn't need another shadow light.
  const shadowCanvas=document.createElement('canvas');shadowCanvas.width=shadowCanvas.height=128;const s=shadowCanvas.getContext('2d'),gradient=s.createRadialGradient(64,64,4,64,64,64);gradient.addColorStop(0,'#071b174f');gradient.addColorStop(.5,'#071b1724');gradient.addColorStop(1,'#071b1700');s.fillStyle=gradient;s.fillRect(0,0,128,128);
  const shadowMat=new T.MeshBasicMaterial({map:new T.CanvasTexture(shadowCanvas),transparent:true,depthWrite:false});
- for(const [x,z,w,d] of [[-5.8,-10.5,5,1.2],[5.8,-10.5,5,1.2],[5.8,10.5,5,1.2],[4.8,-.15,1.1,1.1],[-5,1.25,.9,.8]]){const p=mesh(new T.PlaneGeometry(w,d),shadowMat,x,-.0034,z);p.rotation.x=-Math.PI/2;p.castShadow=p.receiveShadow=false;}
+ for(const [x,z,w,d] of [[-5.8,-10.5,5,1.2],[5.8,-10.5,5,1.2],[5.8,10.5,5,1.2],[4.8,-.15,1.1,1.1],[-5,1.25,.9,.8],[-5.3,-.93,1.1,1.0],[-6,-8.2,1.85,.94],[6,-8.2,1.85,.94]]){const p=mesh(new T.PlaneGeometry(w,d),shadowMat,x,-.0034,z);p.rotation.x=-Math.PI/2;p.castShadow=p.receiveShadow=false;}
  for(const [x,z]of [[-6.1,-10.4],[6.0,-10.4],[6.0,10.5]])for(const [xx,w,d]of [[x,1.08,.50],[x+.78,.17,.17]]){const p=mesh(new T.PlaneGeometry(w,d),shadowMat,xx,.5104,z);p.rotation.x=-Math.PI/2;p.castShadow=p.receiveShadow=false;}
  return official;
 }

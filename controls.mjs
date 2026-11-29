@@ -4,37 +4,21 @@ export function strokeTiming(kind='clear',serveReceive=false){
  const net=['net','netcross','push','netkill','drive','lift'].includes(kind);
  return {contact:serveReceive?.04:net?.045:.07,recovery:kind==='serve'?.46:net?.29:['smash','slicesmash'].includes(kind)?.40:.36};
 }
-// Input intent is independent of the racket animation. A click may be early;
-// holding a button keeps the next return armed without repeated clicks.
+// One press buffers one stroke. Releasing early keeps that stroke queued.
 export class HitIntent {
   constructor() { this.clear(); }
-  clear() { this.sources = new Set(); this.sourceKinds = new Map(); this.pendingUntil = -Infinity; this.lastPressAt = -Infinity; this.kind = null; }
+  clear() { this.sources = new Set(); this.consume(); this.lastPressAt = -Infinity; }
   press(now, kind = null, source = null) {
-    if (source) { this.sources.add(source); this.sourceKinds.set(source, kind); }
+    if (source && this.sources.has(source)) return false;
+    if (source) this.sources.add(source);
     this.pendingUntil = now + 4.5;
     this.lastPressAt = now;
     this.kind = kind;
+    return true;
   }
-  release(source) { this.sources.delete(source); this.sourceKinds.delete(source); }
-  armed(now) { return this.sources.size > 0 || now <= this.pendingUntil; }
-  consume() { this.pendingUntil = -Infinity; this.kind = [...this.sourceKinds.values()].at(-1) || null; }
-}
-
-// Optional automatic returns are tracked per incoming rally. A manual swing
-// takes priority, and disabling the setting cancels any not-yet-started return.
-export class AutoReturnAssist {
-  constructor() { this.rally = -1; this.pending = false; }
-  update({ enabled, phase, active, lastHitter, rally, manualIntent = false, swinging = false }) {
-    if (!enabled || phase !== 'rally' || !active || lastHitter !== 'opponent') {
-      this.pending = false;
-      if (!enabled || phase !== 'rally' || lastHitter === 'player') this.rally = -1;
-      return false;
-    }
-    if (this.rally !== rally) { this.rally = rally; this.pending = true; }
-    if (manualIntent || swinging) { this.pending = false; return false; }
-    return this.pending;
-  }
-  consume() { this.pending = false; }
+  release(source) { this.sources.delete(source); }
+  armed(now) { return now <= this.pendingUntil; }
+  consume() { this.pendingUntil = -Infinity; this.kind = null; }
 }
 
 export function netKillOpportunity(ball,feet,jump=0){

@@ -1,30 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {AutoReturnAssist,HitIntent,canContact,receivingTarget,pursuitSprint,receiveIntercept,swingWindow} from '../controls.mjs';
+import {HitIntent,canContact,receivingTarget,pursuitSprint,receiveIntercept,swingWindow} from '../controls.mjs';
 import {advance,solveShot} from '../physics.mjs';
 
 test('an early tap survives release and waits for the incoming shuttle',()=>{
   const input=new HitIntent();input.press(10,null,'pointer');input.release('pointer');
   assert.equal(input.armed(12.8),true);assert.equal(input.armed(14.51),false);
 });
-test('automatic return is opt-in, triggers once per incoming shot, and yields to manual input',()=>{
- const assist=new AutoReturnAssist(),incoming={enabled:true,phase:'rally',active:true,lastHitter:'opponent',rally:4};
- assert.equal(assist.update({...incoming,enabled:false}),false);
- assert.equal(assist.update(incoming),true);
- assert.equal(assist.update({...incoming,manualIntent:true}),false,'manual swing takes priority');
- assert.equal(assist.update(incoming),false,'the same incoming shuttle is not auto-swung twice');
- assert.equal(assist.update({...incoming,rally:5}),true,'the next incoming shot may trigger');
- assert.equal(assist.update({...incoming,rally:5,swinging:true}),false);
- assert.equal(assist.update({...incoming,rally:6,enabled:false}),false,'turning the setting off cancels automation');
+test('one held input queues one stroke and a new stroke requires a fresh press',()=>{
+  const input=new HitIntent();
+  assert.equal(input.press(1,'clear','KeyK'),true);
+  input.consume();
+  assert.equal(input.armed(2),false);
+  assert.equal(input.press(2,'clear','KeyK'),false);
+  assert.equal(input.armed(2),false);
+  input.release('KeyK');
+  assert.equal(input.press(2.1,'smash','KeyK'),true);
+  assert.equal(input.kind,'smash');
 });
-test('holding one button covers multiple returns without repeated clicks',()=>{
-  const input=new HitIntent();input.press(0,null,'Space');
-  for(const time of [3,12,25,60]){assert.equal(input.armed(time),true);input.consume();}
-  input.release('Space');assert.equal(input.armed(61),false);
-});
-test('releasing a touch button cannot cancel a held keyboard input',()=>{
-  const input=new HitIntent();input.press(0,null,'Space');input.press(1,'drop','mobile-hit');input.release('mobile-hit');input.consume();
-  assert.equal(input.armed(30),true);input.clear();assert.equal(input.armed(30),false);
+
+test('a different input can replace a queued stroke, and releasing preserves it',()=>{
+  const input=new HitIntent();
+  input.press(1,null,'pointer');
+  input.press(2,'drop','KeyE');
+  input.release('KeyE');
+  assert.equal(input.kind,'drop');
+  assert.equal(input.armed(2.4),true);
+  input.consume();
+  assert.equal(input.armed(2.4),false);
 });
 test('holding does not hit on the other side of the net or hit our own shot twice',()=>{
   const base={position:{x:0,y:2,z:1},velocity:{x:0,y:-3,z:5},player:{x:0,z:2},active:true,lastHitter:'opponent',assisted:true};
@@ -76,11 +79,6 @@ test('a grounded player can return the later, arcing opponent serve before it la
  assert.equal(canContact({...context,position:hit,velocity:hitVelocity}),true,'the racket reaches the shuttle before it drops');
 });
 
-test('holding a dedicated shot input preserves its shot type across rallies',()=>{
-  const input=new HitIntent();input.press(0,'clear','KeyK');
-  for(const time of [3,8,16]){assert.equal(input.armed(time),true);input.consume();assert.equal(input.kind,'clear');}
-  input.release('KeyK');input.consume();assert.equal(input.kind,null);
-});
 
 test('pursuit sprint supports purposeful input and eases off near a return',()=>{
  const feet={x:0,z:4},stance={x:2,z:4},move={x:1,z:0,magnitude:1};

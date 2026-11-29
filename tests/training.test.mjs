@@ -42,3 +42,17 @@ test('a drill scores the actual shot and landing independently of the selected s
   assert.equal(gradeTrainingRep('receive', { shot:smash, outcome:'net' }).success, false);
   assert.match(gradeTrainingRep('receive', { missed:true }).reason, /挥空/);
 });
+
+test('challenge drills require the called net stroke, a defensive return, or the lit corner', () => {
+  const left = trainingRep('duel', 0), diagonal = trainingRep('duel', 2);
+  assert.ok(gradeTrainingRep('duel', { rep: left, shot: { type: 'net' }, landing: { x: -1.5, z: -1.2 } }).success);
+  assert.ok(gradeTrainingRep('duel', { rep: diagonal, shot: { type: 'netcross' }, landing: { x: 1.5, z: -1.2 } }).success);
+  assert.ok(!gradeTrainingRep('duel', { rep: diagonal, shot: { type: 'netcross' }, landing: { x: -1.5, z: -1.2 } }).success);
+  assert.ok(gradeTrainingRep('defense', { shot: { type: 'lift' }, landing: { x: 0, z: -5 } }).success);
+  assert.ok(!gradeTrainingRep('defense', { shot: { type: 'smash' }, landing: { x: 0, z: -5 } }).success);
+  for (let i = 0; i < 4; i++) {
+    const rep = trainingRep('corners', i);
+    assert.ok(gradeTrainingRep('corners', { rep, shot: { type: 'drop' }, landing: rep.goal }).success);
+    assert.ok(!gradeTrainingRep('corners', { rep, shot: { type: 'drop' }, landing: { x: -rep.goal.x, z: rep.goal.z } }).success);
+  }
+});

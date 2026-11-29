@@ -45,3 +45,31 @@ test('the fastest legal rear-court attack keeps a descending path at the selecte
   if(z>5)assert.ok(landing.z<-5);
  }
 });
+
+test('an un-aimed full smash uses the open straight lane or the racket-side hip',()=>{
+ const origin={x:1.6,y:2.9,z:4};
+ const uncovered=techniqueTarget({position:origin,kind:'smash',opponent:{x:0}});
+ const covered=techniqueTarget({position:origin,kind:'smash',opponent:{x:1.6}});
+ const slice=techniqueTarget({position:origin,kind:'slicesmash',opponent:{x:1.6}});
+ assert.ok(uncovered.x>2);
+ assert.ok(covered.x>1.6&&covered.x<2);
+ assert.ok(slice.x<-2);
+ const explicit={x:-.8,z:-3.4};
+ assert.deepEqual(techniqueTarget({position:origin,kind:'smash',manual:explicit,opponent:{x:1.6}}),explicit);
+});
+
+test('a clean middle-court power smash gets more downward pace than the slice',()=>{
+ const origin={x:.2,y:2.9,z:4},feet={x:.2,z:4.7},opponent={x:0};
+ const swings=['smash','slicesmash'].map(kind=>{
+  const target=techniqueTarget({position:origin,kind,opponent});
+  const shot=strokeOutcome({position:origin,player:feet,kind,target});
+  const velocity=solveShot(origin,shot.target,kind,{speed:shot.speedMps+8});
+  return {velocity,flight:fly(origin,velocity)};
+ });
+ for(const {velocity,flight} of swings){
+  assert.ok(velocity.y<0&&flight.netY>COURT.netHeight+.035);
+  assert.ok(Math.abs(flight.p.x)<COURT.halfWidth&&Math.abs(flight.p.z)<COURT.halfLength);
+ }
+ assert.ok(Math.hypot(...Object.values(swings[0].velocity))>1.2*Math.hypot(...Object.values(swings[1].velocity)));
+ assert.ok(swings[0].flight.time<swings[1].flight.time);
+});

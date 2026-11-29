@@ -62,9 +62,19 @@ export class OpponentMemory {
   const susceptibility=1-(level?.anticipation??.4)*.68;
   return {...this.pressure,delay:strength*susceptibility*.18,speedFactor:1-strength*susceptibility*.11,qualityPenalty:strength*susceptibility*.24};
  }
+ pattern(){
+  const recent=this.shots.slice(-4);
+  if(recent.length<4)return null;
+  if(recent.filter(s=>shortShots.has(s.type)&&s.target.z>-2.4).length>=3)return 'front';
+  if(recent.filter(s=>attacks.has(s.type)).length>=3)return 'attack';
+  if(recent.filter(s=>s.target.z<-4.7).length>=3)return 'rear';
+  return null;
+ }
  base(base,level){
+  const pattern=this.pattern(),anticipation=level?.anticipation??.4;
+  const depth=(pattern==='front'?.52:pattern==='rear'?-.42:pattern==='attack'?-.27:0)*anticipation;
   const amount=.45+(level?.anticipation??.4)*.55;
-  return {x:clamp(base.x+this.coverage.x*amount,-1.05,1.05),z:clamp(base.z+(this.coverage.z+3.9)*amount,-4.85,-2.45)};
+  return {x:clamp(base.x+this.coverage.x*amount,-1.05,1.05),z:clamp(base.z+(this.coverage.z+3.9)*amount+depth,-4.85,-2.45)};
  }
 }
 

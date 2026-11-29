@@ -6,8 +6,8 @@ import {createPlayerCosmetics,PLAYER_COSMETICS,playerCosmeticOptions,playerCosme
 
 test('Lin Nan starts with immediately wearable comic outfits',()=>{
  const career=freshCareer(),tourCareer={titles:0};
- for(const id of ['linNan','duckCaptain','wideLens'])assert.equal(playerCosmeticStatus(career,tourCareer,id).unlocked,true);
- assert.equal(playerCosmeticOptions(career,tourCareer).length,6);
+ for(const id of ['linNan','duckCaptain','wideLens','catScout'])assert.equal(playerCosmeticStatus(career,tourCareer,id).unlocked,true);
+ assert.equal(playerCosmeticOptions(career,tourCareer).length,11);
 });
 
 test('career milestones unlock outfits permanently through cumulative wins and titles',()=>{
@@ -18,7 +18,16 @@ test('career milestones unlock outfits permanently through cumulative wins and t
  assert.equal(playerCosmeticStatus({wins:6},tourCareer,'rooster').unlocked,true);
  assert.equal(playerCosmeticStatus({wins:99},tourCareer,'shuttle').unlocked,false);
  assert.equal(playerCosmeticStatus({wins:0},{titles:1},'shuttle').unlocked,true);
- assert.deepEqual(PLAYER_COSMETICS.map(item=>item.id),['linNan','duckCaptain','wideLens','bunny','rooster','shuttle']);
+ assert.deepEqual(PLAYER_COSMETICS.map(item=>item.id),['linNan','duckCaptain','wideLens','bunny','rooster','catScout','frogKeeper','orbitHelmet','cornerCrown','sliceBolt','shuttle']);
+});
+
+test('challenge accessories use the appropriate stored achievement', () => {
+ const career = freshCareer(), tour = { titles: 0 };
+ for (const [id, key] of [['frogKeeper','duel'], ['orbitHelmet','defense'], ['cornerCrown','corners']]) {
+  assert.equal(playerCosmeticStatus(career, tour, id, { [key]: 5 }).unlocked, false);
+  assert.equal(playerCosmeticStatus(career, tour, id, { [key]: 6 }).unlocked, true);
+ }
+ assert.equal(playerCosmeticStatus(career, tour, 'sliceBolt', { mastery: { slicesmash: { landed: 12 } } }).unlocked, true);
 });
 
 test('comic accessories attach to the head rig and can be toggled without replacing the model',()=>{
@@ -31,6 +40,10 @@ test('comic accessories attach to the head rig and can be toggled without replac
  assert.equal(duck.visible,true);assert.equal(glasses.visible,false);
  assert.equal(cosmetics.select('glasses'),'glasses');
  assert.equal(duck.visible,false);assert.equal(glasses.visible,true);
+ for (const id of ['cat', 'frog', 'orbit', 'crown', 'bolt']) {
+  assert.equal(cosmetics.select(id), id);
+  assert.equal(cosmetics.root.children.filter(item => item.visible).length, 1);
+ }
  assert.equal(cosmetics.select('missing'),'linNan');
  assert.ok(cosmetics.root.children.every(item=>!item.visible));
 });

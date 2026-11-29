@@ -2,6 +2,13 @@ import {advance} from './physics.mjs';
 import {matchIntent,characterWeight} from './match-mind.mjs';
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 
+export function peakLinDan(level, opponentId){
+ if(opponentId!=='linDan'||level.tier!==10)return level;
+ return {...level,name:'巅峰林丹',peak:true,speed:level.speed*1.23,acceleration:level.acceleration*1.34,
+  reaction:level.reaction*.50,reach:level.reach*1.09,anticipation:Math.min(.999,level.anticipation+.07),
+  accuracy:Math.min(.998,level.accuracy+.025),power:Math.min(110,level.power*1.08),stamina:level.stamina*1.24};
+}
+
 // Weaknesses are deliberately expressed as readable tactical lanes.  They
 // are stable for a match, but the caller can reduce them after the opponent
 // has seen the same pattern repeatedly.  This gives the player something to
@@ -44,20 +51,24 @@ export function opponentStance(point){
  const overhead=clamp((height-1.85)/.65,0,1);
  return {x:clamp(point.x+.13,-3.1,3.1),z:clamp(point.z-.61+overhead*.35,-7.05,-.7)};
 }
-export function defensiveIntercept(origin,velocity,feet,level,pace=1){
+export function defensiveIntercept(origin,velocity,feet,level,pace=1,reaction=level.reaction*.50,energy=100){
  const p={...origin},v={...velocity},dt=1/120;
- const preferredHeight=1.63+level.anticipation*1.05;
+ const fast=Math.hypot(v.x,v.z)>25 && v.y<0;
+ const preferredHeight=fast?1.25+level.anticipation*.30:1.63+level.anticipation*1.05+(level.peak?.17:0);
+ const acceleration=opponentAcceleration(level);
+ const speed=opponentTopSpeed(level,energy);
  let best=null,bestCost=Infinity;
  for(let i=1;i<=480;i++){
   advance(p,v,dt*pace);
   if(p.y<.34)break;
-  if(i%3||p.z>-.55||p.z<-6.8||v.y>1||p.y>preferredHeight+.14)continue;
+  if(i%2||p.z>-.55||p.z<-6.8||v.y>1||p.y>(fast?2.25:preferredHeight+.14))continue;
   const stance=opponentStance(p);
   const distance=Math.hypot(stance.x-feet.x,stance.z-feet.z);
-  const time=i*dt,available=Math.max(0,time-level.reaction*.50);
-  const accelerating=Math.min(available,level.speed/level.acceleration);
-  const travel=.5*level.acceleration*accelerating**2+(available-accelerating)*level.speed;
-  const cost=Math.max(0,distance-.42-travel)*3+distance*.12+Math.abs(p.y-preferredHeight)*(.28+level.anticipation*.56)+time*.16;
+  const time=i*dt,available=Math.max(0,time-reaction);
+  const accelerating=Math.min(available,speed/acceleration);
+  const travel=.5*acceleration*accelerating**2+(available-accelerating)*speed;
+  const slack=fast?.42+level.anticipation*.25:.42;
+  const cost=Math.max(0,distance-slack-travel)*4+distance*.10+Math.abs(p.y-preferredHeight)*(.28+level.anticipation*.56)+time*.19;
   if(cost<bestCost){bestCost=cost;best={...p,time};}
  }
  return best;
@@ -93,14 +104,14 @@ export function opponentReceiveMissChance({level,shot='clear',position,distance,
  const routine=clamp((position.y-1.05)/.9,0,1)*(1-stretch);
  let chance=(.018+(1-level.accuracy)*.23)*(1-routine*.65);
  chance+=stretch*(.04+.12*(1-level.anticipation));
- if(netShot)chance+=(.035+.29*(1-level.netSkill))*(.72+low*.45);
+ if(netShot)chance+=(.035+.29*(1-level.netSkill))*(.72+low*.45)*(1-.45*level.netSkill**2);
  chance+=fatigue*.075;
  // A receiver still braking after covering the court has less control.
  // A high clear gives time to settle, but changing ends and taking a tight
  // ball on the run can force a miss even against a skilled receiver.
  const braking=clamp((footSpeed-.8)/4.1,0,1);
  const travel=clamp((chased-.6)/2.6,0,1);
- chance+=travel*(.06+braking*.22+low*.045)*(.75+.25*(1-level.anticipation));
+ chance+=travel*(.06+braking*.22+low*.045)*(1-.58*level.anticipation**2);
  const lane=weaknessKey||opponentWeaknessKey({position,shot});
  const weakness=Number(weaknesses?.[lane])||0;
  // A discovered weakness matters, while repeated identical attacks let the
@@ -110,14 +121,14 @@ export function opponentReceiveMissChance({level,shot='clear',position,distance,
  // The pressure is bounded so low contact or a poor line never becomes a free point.
  const attack=clamp(Number(attackPressure)||0,0,1);
  chance+=attack*(.042+.18*clamp(level.reaction/.56,0,1))*(.72+clamp(incomingSpeed/80,0,1)*.28);
- return clamp(chance,0,.72);
+ return clamp(chance*(level.peak?.47:1),0,.72);
 }
 
 // Low grades can mishit under pressure and fall short on clears more often.
 export function opponentStrokeExecution({level,type,target,quality=1,energy=100,pressure=0,height=1.5,random=Math.random}){
  const fatigue=1-clamp(energy/100,0,1);
  const netShot=['drop','slicedrop','net','netcross','lift'].includes(type);
- const faultChance=clamp((1-level.accuracy)*.17+(1-quality)*.08+fatigue*.07+(netShot?(1-level.netSkill)*.045:0),0,.24);
+ const faultChance=clamp((1-level.accuracy)*.17+(1-quality)*.08+fatigue*.07+(netShot?(1-level.netSkill)*.045:0),0,.24)*(level.peak?.42:1);
  if(random()<faultChance){
   const fault=random()<.55?'net':'out';
   return {target:{...target,x:fault==='out'?Math.sign(target.x||1)*3.35:target.x},fault};
@@ -138,12 +149,27 @@ export function opponentStrokeExecution({level,type,target,quality=1,energy=100,
 }
 
 // All choices use observed court positions, never the player's pending input.
+const attackingStrokes=new Set(['smash','slicesmash','netkill']);
+const flightTimes={smash:.47,slicesmash:.56,netkill:.33,drive:.58,push:.65,net:.72,netcross:.79,drop:.87,slicedrop:.95,clear:1.55,lift:1.55};
+
+function attackOpening(candidate, contact, receiver){
+ const dx=candidate.target.x-receiver.x,dz=candidate.target.z-receiver.z;
+ const range=Math.hypot(contact.x-candidate.target.x,contact.z-candidate.target.z);
+ const flight=flightTimes[candidate.type]+(range-7)*.047;
+ const chase=Math.hypot(dx,dz)-(candidate.target.z<2.5?.50:.76);
+ const attack=attackingStrokes.has(candidate.type)? .32 : 0;
+ return clamp(chase-Math.max(.15,flight-.14)*4.9,-3,4)+attack;
+}
+
 export function planOpponentStroke({level,position,player,playerVelocity={x:0,z:0},energy=100,profile='balanced',tactic='balanced',history=[],pressure=0,match={},random=Math.random}){
  const intent=matchIntent({...match,profile,energy});
  const net=position.z>-2.6,low=position.y<.83,skill=level.netSkill,tier=level.tier;
  const anticipatedX=clamp(player.x+playerVelocity.x*(.12+level.anticipation*.24),-2.4,2.4);
  const anticipatedZ=clamp(player.z+playerVelocity.z*(.12+level.anticipation*.24),1.2,6.15);
- const openX=anticipatedX>.2?-2.03:anticipatedX<-.2?2.03:(random()<.5?-1:1)*1.9;
+ const precision=clamp((tier-5)/5,0,1)*level.accuracy;
+ const peak=level.peak?clamp(.68+energy*.0032,.68,1):0;
+ const edge=2.03+.24*precision+.16*peak;
+ const openX=anticipatedX>.2?-edge:anticipatedX<-.2?edge:(random()<.5?-1:1)*(edge-.13);
  const straight=clamp(position.x*.9,-2.12,2.12),cross=position.x>.1?-1.98:position.x<-.1?1.98:openX;
  // Lead the player's run instead of aiming at a stale snapshot. This creates
  // useful pressure on a player who is sprinting across the court.
@@ -157,8 +183,17 @@ export function planOpponentStroke({level,position,player,playerVelocity={x:0,z:
    const margin=clamp((1.48-position.y)/.65,0,1)*.40+clamp(pressure,0,1)*.44;
    add('net',straight,1.04+(1-skill)*.65+margin,1.25+skill*2.1,'正手放网');
    if(tier>=3){add('netcross',cross,1.25+(1-skill)*.72+margin,1.1+skill*3.5,'勾对角');add('net',straight,.78+(1-skill)*.72+margin,.85+skill*3.0,'搓网');}
-   if(position.y>1.2){add('push',openX,5.05,1.0+skill*1.6,'推后场');add('push',bodyX,4.65,.35+skill*1.25,'推追身');}
-   if(position.y>1.95&&tier>=3){add('netkill',openX,2.0,1.7+level.attack*5,'扑球');if(tier>=6)add('netkill',cross,1.2,.35+skill*2.2,'反手封网');}
+   if(position.y>1.2){add('push',openX,5.05+precision*.95,1.0+skill*1.6,'推后场');add('push',bodyX,4.65,.35+skill*1.25,'推追身');}
+   if(position.y>(peak?1.78:1.95)&&tier>=3){add('netkill',openX,peak?2.95:2.0,1.7+level.attack*5+peak*6,'扑球');if(tier>=6)add('netkill',cross,1.2,.35+skill*2.2,'反手封网');}
+  if(tier>=7&&position.y>1.70){
+   add('drive',openX,anticipatedZ<4.45?6.20:3.65,1.9+precision*3.6+peak*5.5,'抢点快抽');
+  }
+  if(peak&&position.y>=1.18&&anticipatedZ<4.05){
+   add('push',openX,6.38,3.2+peak*17,'封网推底线');
+  }
+  if(tier>=8&&position.y>=1.22&&anticipatedZ>3.55){
+   add('netcross',openX,1.02+(1-skill)*.38+pressure*.65,1.1+precision*3.8,'抢网放对角');
+  }
   }
  }else{
   add('clear',openX,5.8,3.0-level.attack*.72,'高远拉开');
@@ -170,20 +205,39 @@ export function planOpponentStroke({level,position,player,playerVelocity={x:0,z:
   if(intent.signature?.straightAttack&&position.y>2.25&&tier>=4)add('smash',straight,3.8,.75+level.attack*2.2,'直线点杀');
   if(position.y>2.25){add('smash',openX,anticipatedZ>4.8?3.0:4.8,.4+level.attack*4.5,'杀空当');add('smash',bodyX,anticipatedZ>4.8?3.35:4.8,.3+level.attack*2.2,'追身点杀');}
   if(position.y>1&&position.y<2.65){add('drive',openX,4.5,.6+level.attack*1.8,'平抽压制');if(tier>=4)add('drive',bodyX,3.35,.4+skill*1.4,'突击追身');}
+  if(tier>=7&&position.y>1.35&&position.y<=2.65&&anticipatedZ<3.8){
+   add('drive',openX,6.07,1.4+precision*3.2,'快抽身后');
+  }
+  if(tier>=7&&position.y<1.45)add('lift',openX,6.03,2.2+pressure*5,'挑至底线');
+ }
+ // Taking a smash low is often a block or a counter-drive. A high lift
+ // remains available when the receiver arrives late or takes it below tape.
+ const incomingAttack=['smash','slicesmash','netkill'].includes(match.incoming);
+ if(incomingAttack&&tier>=5&&position.y>.65&&pressure<.64+peak*.14){
+  const covered=anticipatedZ>3.7;
+  add('net',openX,1.15+(1-skill)*.65,(covered?3.8:1.1)*skill*(1+peak*.9),'挡杀变线');
+  if(position.y>1.03)add('drive',openX,anticipatedZ<3.7?5.3:3.5,(1.0+level.anticipation*3.3)*(1-pressure),'反抽空当');
  }
  const last=history.at(-1),same=history.slice(-2);
  for(const candidate of candidates){
   const distance=Math.hypot(candidate.target.x-anticipatedX,candidate.target.z-anticipatedZ);
   candidate.weight*=.8+distance*.17*level.anticipation;
+  const openLane=Math.abs(candidate.target.x-anticipatedX)>1.55;
+  const short=anticipatedZ>4.45&&candidate.target.z<2.3;
+  const deep=anticipatedZ<3.25&&candidate.target.z>4.7;
+  if(pressure<.45&&(short||deep||openLane)){
+   candidate.weight*=1+level.anticipation**2*(short||deep?1.35:.72);
+  }
   if(anticipatedZ>4.9&&candidate.target.z<2.2)candidate.weight*=1+skill*1.1;
   if(player.z<2.5&&candidate.target.z>4.7)candidate.weight*=1+level.anticipation*1.4;
   // Do not merely change the shot name: remember recent landing lanes too.
   // A same-lane repeat is still possible when it is the only sensible reply
   // (for example, a low defensive net contact), but otherwise gets downweighted.
   const repeatedLane=history.slice(-2).some(previous=>previous.target&&Math.hypot(previous.target.x-candidate.target.x,previous.target.z-candidate.target.z)<1.15);
-  if(candidate.action===last?.action)candidate.weight*=.42;
-  if(repeatedLane)candidate.weight*=.56;
-  if(same.length===2&&same.every(p=>p.type===candidate.type)&&candidates.some(p=>p.type!==candidate.type))candidate.weight*=.12;
+  const winningLane=peak&&anticipatedZ<3.75&&candidate.target.z>5.7&&['push','drive'].includes(candidate.type);
+  if(candidate.action===last?.action)candidate.weight*=winningLane?.76:.42;
+  if(repeatedLane)candidate.weight*=winningLane?.82:.56;
+  if(same.length===2&&same.every(p=>p.type===candidate.type)&&candidates.some(p=>p.type!==candidate.type))candidate.weight*=winningLane?.68:.12;
   candidate.weight*=characterWeight(candidate,{intent,pressure,position,player:{x:anticipatedX,z:anticipatedZ},last,level});
   if(tactic==='power'&&['smash','netkill','drive'].includes(candidate.type))candidate.weight*=1.62;
   if(tactic==='angle'&&['slicesmash','slicedrop','netcross','drop','net'].includes(candidate.type)&&Math.abs(candidate.target.x-position.x)>1.1)candidate.weight*=1.8;
@@ -198,8 +252,15 @@ export function planOpponentStroke({level,position,player,playerVelocity={x:0,z:
   // pace, or show the net then push behind a player who has committed.
   if(last?.target?.z>4.8&&anticipatedZ>3.9&&candidate.target.z<2.2)candidate.weight*=1.35+level.anticipation*.8;
   if(last?.target?.z<2.3&&anticipatedZ<3.6&&candidate.target.z>4.8)candidate.weight*=1.35+level.anticipation*.8;
-  if(pressure>.38){
-   if(['smash','slicesmash','netkill'].includes(candidate.type))candidate.weight*=.12;
+  if(precision&&pressure<.57){
+   const opening=attackOpening(candidate,position,{x:anticipatedX,z:anticipatedZ});
+   const soft=['net','netcross','drop','slicedrop'].includes(candidate.type);
+   const punish=soft&&anticipatedZ>3.8 ? .35 : 0;
+   const preciseAttack=peak&&attackingStrokes.has(candidate.type)&&position.y>2.5 ? .65*peak : 0;
+   candidate.weight*=Math.exp((opening+punish+preciseAttack)*precision*(1.6+peak*1.1)*(1-pressure));
+  }
+  if(pressure>.38+peak*.12){
+   if(attackingStrokes.has(candidate.type))candidate.weight*=.12;
    if(['lift','clear'].includes(candidate.type))candidate.weight*=1+pressure*3.2;
    if(['net','netcross'].includes(candidate.type)&&position.y<1.1)candidate.weight*=.4;
   }
@@ -210,9 +271,39 @@ export function planOpponentStroke({level,position,player,playerVelocity={x:0,z:
  return {...selected,action,character:intent.character,intent:intent.phase,target:{...selected.target},backhand:position.x<-.25,spin:selected.action==='搓网'?skill:0};
 }
 
-export function recoveryBase({lastContact,lastTarget,level}){
+// Keep a true short serve at the T or outside lane. A deeper flick punishes
+// a receiver who has moved up before the shuttle leaves the opponent's racket.
+export function opponentServePlan({level,serverSide,receiver,random=Math.random}){
+ if(level.tier<=5)return {target:opponentServeTarget({level,serverSide,random}),up:6};
+ const skill=clamp((level.tier-5)/5,0,1)*level.accuracy;
+ const side=-Math.sign(serverSide||-1),lane=random();
+ if(lane<skill*(receiver.z<3.55?.62:level.peak?.32:.18)){
+  return {target:{x:side*(1.45+random()*.7),z:5.72+random()*.50},up:9.2};
+ }
+ const width=lane>.72?1.35+random()*.65:.25+random()*.4;
+ return {target:{x:side*width,z:2.08+random()*.22},up:3.6+random()*.48};
+}
+
+export function opponentDriveSpeed(level, height, pressure){
+ if(level.tier<=5||height<=1.4)return undefined;
+ return (24+level.power*(level.peak?.22:.16))*clamp((height-1.2)/.74,.34,1)*(1-pressure*.27);
+}
+
+export function recoveryBase({lastContact,lastTarget,level,pattern}){
  const netShot=lastTarget&&lastTarget.z<2.3,fromNet=lastContact&&lastContact.z>-2.7;
- return {x:clamp((lastTarget?.x||0)*.17*level.anticipation,-.65,.65),z:netShot&&fromNet?-3.2+level.anticipation*.65:netShot?-3.65:-3.9-level.attack*.15};
+ const readiness=clamp((level.tier-5)/5,0,1)*level.anticipation;
+ const depth=pattern==='attack'?-.55*readiness:0;
+ const forward=netShot ? readiness*(fromNet?.34:.90)+(level.peak?.32:0) : 0;
+ return {x:clamp((lastTarget?.x||0)*.17*level.anticipation,-.65,.65),z:(netShot&&fromNet?-3.2+level.anticipation*.65:netShot?-3.65:-3.9-level.attack*.15)+depth+forward};
+}
+
+function opponentTopSpeed(level, energy){
+ const highTier=clamp((level.tier-5)/5,0,1);
+ return level.speed*(1.18+.14*highTier)*(.68+.32*clamp(energy/100,0,1));
+}
+
+function opponentAcceleration(level){
+ return level.acceleration*(1.12+.33*clamp((level.tier-5)/5,0,1));
 }
 
 export function opponentFootwork({position,velocity,target,level,energy=100,waiting=false},dt){
@@ -221,7 +312,8 @@ export function opponentFootwork({position,velocity,target,level,energy=100,wait
  // pause. Level still controls how soon the opponent commits and how fast.
  const reversing=velocity.x*dx+velocity.z*dz<0;
  const braking=reversing?.68+.32*level.anticipation:1;
- const acceleration=level.acceleration*(waiting?.35:1.12*braking),top=waiting?Math.min(.8,level.speed*.16):level.speed*1.18*(.68+.32*clamp(energy/100,0,1));
+ const acceleration=waiting?level.acceleration*.35:opponentAcceleration(level)*braking;
+ const top=waiting?Math.min(.8,level.speed*.16):opponentTopSpeed(level,energy);
  const desired=Math.min(top,Math.sqrt(Math.max(0,distance-.035)*acceleration*1.65));
  const wanted={x:distance>.035?dx/distance*desired:0,z:distance>.035?dz/distance*desired:0};
  const dvx=wanted.x-velocity.x,dvz=wanted.z-velocity.z,delta=Math.hypot(dvx,dvz),factor=delta?Math.min(1,acceleration*dt/delta):0;

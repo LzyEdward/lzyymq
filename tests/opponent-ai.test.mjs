@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {OPPONENT_LEVELS,singlesServiceSide} from '../competition.mjs';
-import {opponentFootwork,planOpponentStroke,recoveryBase,opponentReceiveMissChance,opponentStrokeExecution,opponentServeTarget,defensiveIntercept,opponentWeaknessProfile,opponentWeaknessKey,opponentStance} from '../opponent-ai.mjs';
+import {peakLinDan,opponentFootwork,planOpponentStroke,recoveryBase,opponentReceiveMissChance,opponentStrokeExecution,opponentServeTarget,opponentServePlan,opponentDriveSpeed,defensiveIntercept,opponentWeaknessProfile,opponentWeaknessKey,opponentStance} from '../opponent-ai.mjs';
 import {advance,COURT,predict,solveShot} from '../physics.mjs';
 
 const level=key=>OPPONENT_LEVELS[key];
@@ -240,4 +240,68 @@ test('faster reactions reduce the added risk from a smash',()=>{
   return opponentReceiveMissChance({...input,attackPressure:1})-opponentReceiveMissChance(input);
  };
  assert.ok(penalty(.065)<penalty(.56)*.45);
+});
+
+test('skilled opponents block or counter a reachable smash when they are balanced',()=>{
+ const run=(key,pressure,incoming)=>Array.from({length:120},(_,i)=>planOpponentStroke({
+  level:level(key),position:{x:.4,y:1.45,z:-3.75},player:{x:1.4,z:5.2},
+  pressure,match:{incoming},random:()=>((i+.5)/120),
+ }));
+ const counters=results=>results.filter(shot=>['挡杀变线','反抽空当'].includes(shot.action));
+ const elite=counters(run('legend',.16,'smash'));
+ assert.ok(elite.length>20);
+ assert.ok(elite.every(shot=>shot.target.x<-.9));
+ assert.equal(counters(run('legend',.72,'smash')).length,0);
+ assert.equal(counters(run('hard',.16,'smash')).length,0);
+ assert.equal(counters(run('legend',.16,'clear')).length,0);
+});
+
+test('top difficulty serves short to either lane and flicks when the receiver crowds the net',()=>{
+ for(const side of [-1,1]){
+  const ai=level('legend'),receiver={x:-side,z:3.1};
+  const origin={x:side*.7,y:1.15,z:-3};
+  for(const roll of [.04,.65,.88]){
+   const {target,up}=opponentServePlan({level:ai,serverSide:side,receiver,random:()=>roll});
+   assert.ok(target.x*side<0);
+   const flight=predict(origin,solveShot(origin,target,'serve',{up}),1);
+   assert.ok(Math.hypot(flight.landing.x-target.x,flight.landing.z-target.z)<.10);
+   assert.ok(flight.landing.z>=1.98&&flight.landing.z<=COURT.halfLength);
+   assert.ok(Math.abs(flight.landing.x)<COURT.halfWidth);
+   assert.equal(target.z>4,roll===.04);
+  }
+ }
+});
+
+test('an elite high contact can drive flat and quickly through the rear corner',()=>{
+ const origin={x:.4,y:1.88,z:-2.2},target={x:-2.22,z:6.12};
+ const speed=opponentDriveSpeed(level('legend'),origin.y,.12);
+ const regular=predict(origin,solveShot(origin,target,'drive'),1);
+ const quick=predict(origin,solveShot(origin,target,'drive',{speed}),1);
+ assert.ok(Math.hypot(quick.landing.x-target.x,quick.landing.z-target.z)<.12);
+ const flight=(velocity)=>{
+  const p={...origin},v={...velocity};
+  for(let i=1;i<300;i++){
+   const last={...p};
+   advance(p,v,1/120);
+   if(p.z>=0) return {time:i/120,height:last.y+(p.y-last.y)*(-last.z)/(p.z-last.z)};
+  }
+  return {time:Infinity,height:0};
+ };
+ const flat=flight(solveShot(origin,target,'drive',{speed}));
+ const slow=flight(solveShot(origin,target,'drive'));
+ assert.ok(flat.height>COURT.netHeight+.035);
+ assert.ok(flat.time<slow.time*.76);
+ assert.ok(flat.height<slow.height);
+ assert.ok(quick.landing.z>6&&regular.landing.z>6);
+});
+
+test('the peak preset is exclusive to grade ten Lin Dan and a clean winner remains possible',()=>{
+ const top=level('legend'), lower=level('national');
+ assert.equal(peakLinDan(top,'taufik'),top);
+ assert.equal(peakLinDan(lower,'linDan'),lower);
+ const peak=peakLinDan(top,'linDan');
+ assert.ok(peak.peak&&peak.speed>top.speed&&peak.reaction<top.reaction);
+ const pressured={level:peak,shot:'smash',position:{x:1.7,y:.7,z:-4},distance:1.8,reach:peak.reach,energy:45,attackPressure:.9,incomingSpeed:58,footSpeed:5,chased:3.4};
+ const peakRisk=opponentReceiveMissChance(pressured);
+ assert.ok(peakRisk>0&&peakRisk<opponentReceiveMissChance({...pressured,level:top}));
 });

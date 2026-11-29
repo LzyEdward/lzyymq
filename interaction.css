@@ -29,6 +29,13 @@ body.focus #control-dock{bottom:90px}body.focus #control-dock>p,body.focus #cont
 #lesson-finish{display:flex;gap:7px;margin-top:17px}#lesson-finish button{flex:1;padding:10px;font-size:10px;background:#dcec9e;color:#163a2b;border-radius:4px}
 #lesson-finish button:last-child{background:#dcec9e17;color:#dcecbd}
 body:has(#lesson-card:not(.hidden)) #stance-readout{display:none!important}
+#training-picker { color:#f1f0e4; width:min(calc(100% - 28px), 560px); }
+#training-picker::backdrop { background:#071f1bc4; }
+#training-picker > p { color:#c5d5c9; }
+.training-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.training-options button { display:grid; gap:4px; min-height:56px; padding:9px 12px; border:1px solid #bde3cf54; border-radius:8px; color:#f2f5e9; background:#264c40; text-align:left; }
+.training-options button:hover,.training-options button:focus-visible { background:#346151; outline:2px solid #e1edac; outline-offset:-2px; }
+.training-options span { font-size:11px; line-height:1.35; color:#d3e4d4; }
 #training-hud {
  position:absolute; left:50%; bottom:clamp(104px,19dvh,164px); transform:translateX(-50%);
  width:max-content; max-width:calc(100vw - 28px); margin:0; padding:8px 13px; border-radius:6px;

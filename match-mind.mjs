@@ -23,13 +23,13 @@ export function resolveCharacter(profile='auto',style='allround'){
 }
 // Score only changes decision-making. Speed, accuracy and reach stay tied to
 // the selected grade and sliders; there is no hidden catch-up power boost.
-export function matchIntent({opponentId='',profile='balanced',style='allround',score=[0,0],points=11,energy=100,recent=[]}={}){
+export function matchIntent({opponentId='',profile='balanced',style='allround',score=[0,0],points=11,energy=100,recent=[],pattern=null}={}){
  const character=resolveCharacter(profile,style),p=OPPONENT_CHARACTERS[character];
  const deficit=score[0]-score[1],closing=Math.max(...score)>=points-2;
  const losses=recent.slice(-3).filter(x=>x.playerWon).length;
  const phase=energy<32?'manage':closing&&Math.abs(deficit)<=2?'clutch':deficit>=3||losses===3?'chase':deficit<=-3?'protect':'build';
  const label={manage:'节省体能，拉开过渡',clutch:'关键分，先稳住再找机会',chase:'调整节奏，主动寻找变化',protect:'领先控制，减少强攻失误',build:'按打法组织下一拍'}[phase];
- return {character,name:p.name,phase,label,base:p.base,weights:p.weights,signature:signaturePlays[opponentId]};
+ return {character,name:p.name,phase,label,base:p.base,weights:p.weights,signature:signaturePlays[opponentId],pattern};
 }
 export function characterWeight(candidate,{intent,pressure=0,position,player,last,level}){
  const type=candidate.type,attacks=['smash','slicesmash','netkill'].includes(type),safe=['clear','lift'].includes(type);
@@ -49,6 +49,12 @@ export function characterWeight(candidate,{intent,pressure=0,position,player,las
  if(intent.phase==='manage')weight*=attacks?.28:safe?1.6:1.1;
  if(['protect','clutch'].includes(intent.phase))weight*=attacks?.72:safe?1.25:1.08;
  if(intent.phase==='chase')weight*=candidate.target.z<2.3?1.45:Math.abs(candidate.target.x-position.x)>2.1?1.3:1;
+ if(pressure<.48){
+  const adaptation=level.anticipation;
+  if(intent.pattern==='front'&&candidate.target.z>4.7)weight*=1+1.85*adaptation;
+  if(intent.pattern==='rear'&&candidate.target.z<2.3)weight*=1+1.6*adaptation;
+  if(intent.pattern==='attack'&&(type==='drive'||type==='netcross'))weight*=1+1.45*adaptation;
+ }
  // Link a soft forecourt shot to a push behind a player who followed it in.
  if(last?.target?.z<2.3&&player.z<3.4&&candidate.target.z>4.7)weight*=1.2+level.anticipation*.5;
  return clamp(weight,.12,5);

@@ -1,7 +1,21 @@
+function trainingUnlock(key, name) {
+  return (career, tour, progress) => {
+    const best = progress[key] || 0;
+    return { unlocked: best >= 6, progress: `${name} ${Math.min(best, 6)} / 6 球` };
+  };
+}
+
 const requirements = Object.freeze({
   free: career => ({ unlocked: true, progress: '已解锁' }),
   threeWins: career => ({ unlocked: career.wins >= 3, progress: `${Math.min(career.wins, 3)} / 3 场胜利` }),
   sixWins: career => ({ unlocked: career.wins >= 6, progress: `${Math.min(career.wins, 6)} / 6 场胜利` }),
+  duel: trainingUnlock('duel', '网前斗法'),
+  defense: trainingUnlock('defense', '连续防杀'),
+  corners: trainingUnlock('corners', '四角狙击'),
+  sliced: (career, tour, progress) => {
+    const count = progress.mastery?.slicesmash?.landed || 0;
+    return { unlocked: count >= 12, progress: `劈杀界内 ${Math.min(count, 12)} / 12 球` };
+  },
   champion: (career, tourCareer) => ({ unlocked: tourCareer.titles > 0, progress: tourCareer.titles > 0 ? '已解锁' : '赢得一座赛事冠军' }),
 });
 
@@ -11,18 +25,23 @@ export const PLAYER_COSMETICS = Object.freeze([
   Object.freeze({ id: 'wideLens', name: '超宽墨镜', emoji: '🕶️', description: '今天的战术是：先帅再说。', kit: 'wideLens', requirement: 'free', accessory: 'glasses' }),
   Object.freeze({ id: 'bunny', name: '兔兔冲刺员', emoji: '🐰', description: '三场胜利解锁，耳朵跟着步法晃。', kit: 'bunny', requirement: 'threeWins', accessory: 'bunny' }),
   Object.freeze({ id: 'rooster', name: '鸡王出场', emoji: '🐓', description: '六场胜利解锁，冠羽比球速更抢眼。', kit: 'rooster', requirement: 'sixWins', accessory: 'rooster' }),
+  Object.freeze({ id: 'catScout', name: '球场巡逻猫', emoji: '🐱', description: '奶油猫耳，开局就能戴。', kit: 'catScout', requirement: 'free', accessory: 'cat' }),
+  Object.freeze({ id: 'frogKeeper', name: '网前蛙王', emoji: '🐸', description: '青蛙帽从球网上方冒出两只眼睛。', kit: 'frogKeeper', requirement: 'duel', accessory: 'frog' }),
+  Object.freeze({ id: 'orbitHelmet', name: '轨道防守员', emoji: '🪐', description: '深蓝头盔搭配金色护目镜。', kit: 'orbitHelmet', requirement: 'defense', accessory: 'orbit' }),
+  Object.freeze({ id: 'cornerCrown', name: '四角王冠', emoji: '👑', description: '碧石金冠，戴着它镇住四个角。', kit: 'cornerCrown', requirement: 'corners', accessory: 'crown' }),
+  Object.freeze({ id: 'sliceBolt', name: '斜线闪电', emoji: '⚡', description: '冷蓝运动头带配双侧闪电章。', kit: 'sliceBolt', requirement: 'sliced', accessory: 'bolt' }),
   Object.freeze({ id: 'shuttle', name: '羽球成精', emoji: '🐤', description: '捧起一座冠军奖杯，解锁羽球头套。', kit: 'shuttle', requirement: 'champion', accessory: 'shuttle' }),
 ]);
 
-export function playerCosmeticStatus(career, tourCareer, id) {
+export function playerCosmeticStatus(career, tourCareer, id, progress = {}) {
   const cosmetic = PLAYER_COSMETICS.find(item => item.id === id) || PLAYER_COSMETICS[0];
-  return { cosmetic, ...requirements[cosmetic.requirement](career, tourCareer) };
+  return { cosmetic, ...requirements[cosmetic.requirement](career, tourCareer, progress) };
 }
 
-export function playerCosmeticOptions(career, tourCareer) {
+export function playerCosmeticOptions(career, tourCareer, progress = {}) {
   return PLAYER_COSMETICS.map(cosmetic => ({
     ...cosmetic,
-    ...requirements[cosmetic.requirement](career, tourCareer),
+    ...requirements[cosmetic.requirement](career, tourCareer, progress),
   }));
 }
 
@@ -37,7 +56,7 @@ export function createPlayerCosmetics(THREE, athlete) {
     yellow: material('#ffd84d'), orange: material('#f08a31'), white: material('#fff6df'),
     red: material('#e94d50'), pink: material('#ff93c4'), dark: material('#262b32'),
     lens: material('#72c6c0', { transparent: true, opacity: .62, metalness: .12, roughness: .25 }),
-    green: material('#84d581'),
+    green: material('#84d581'), blue: material('#456695'), gold: material('#e2b557', { metalness: .5, roughness: .4 }),
   };
   const outfitGroups = new Map();
   const at = (x, y, z) => new THREE.Vector3(x, y - origin.y, z - origin.z);
@@ -110,6 +129,48 @@ export function createPlayerCosmetics(THREE, athlete) {
     feather.rotation.z = side * -.44;
   }
   mesh(shuttle, new THREE.TorusGeometry(.063, .007, 6, 24), colors.orange, [0, 1.854, .002]);
+
+  const cat = group('cat');
+  const catBand = mesh(cat, new THREE.TorusGeometry(.085, .008, 8, 30, Math.PI), colors.dark, [0, 1.768, .038]);
+  catBand.scale.y = .67;
+  for (const side of [-1, 1]) {
+    const ear = mesh(cat, new THREE.ConeGeometry(.035, .079, 3), colors.white, [side * .062, 1.844, .037]);
+    ear.rotation.set(.12, .5, side * -.20);
+    const inner = mesh(cat, new THREE.ConeGeometry(.018, .044, 3), colors.pink, [side * .064, 1.846, .056]);
+    inner.rotation.copy(ear.rotation);
+  }
+
+  const frog = group('frog');
+  sphere(frog, colors.green, [0, 1.803, .021], [.111, .043, .096]);
+  for (const side of [-1, 1]) {
+    sphere(frog, colors.green, [side * .065, 1.854, .078], [.037, .037, .034]);
+    sphere(frog, colors.white, [side * .065, 1.855, .104], [.024, .022, .014]);
+    sphere(frog, colors.dark, [side * .061, 1.855, .117], [.009, .013, .006]);
+  }
+  tube(frog, [[-.034,1.811,.109], [0,1.805,.12], [.034,1.811,.109]], .004, colors.dark);
+
+  const orbit = group('orbit');
+  sphere(orbit, colors.blue, [0, 1.755, .033], [.111, .085, .118]);
+  sphere(orbit, colors.gold, [0, 1.696, .149], [.087, .034, .022]).rotation.x = -.1;
+  for (const side of [-1, 1]) sphere(orbit, colors.dark, [side * .109, 1.71, .027], [.018, .036, .034]);
+  tube(orbit, [[-.075,1.715,.154], [0,1.728,.169], [.075,1.715,.154]], .003, colors.white);
+
+  const crown = group('crown');
+  const band = mesh(crown, new THREE.TorusGeometry(.083, .013, 9, 28), colors.gold, [0, 1.812, .025]);
+  band.rotation.x = Math.PI / 2;
+  for (let tooth = 0; tooth < 7; tooth++) {
+    const angle = tooth * 2 * Math.PI / 7;
+    const center = [Math.sin(angle) * .082, 1.845, .025 + Math.cos(angle) * .082];
+    mesh(crown, new THREE.ConeGeometry(.025, .065, 4), colors.gold, center).rotation.y = angle;
+    mesh(crown, new THREE.OctahedronGeometry(.012), colors.green, [center[0], 1.881, center[2]]);
+  }
+
+  const bolt = group('bolt');
+  mesh(bolt, new THREE.CylinderGeometry(.092, .096, .022, 28), colors.blue, [0, 1.756, .026]);
+  for (const side of [-1, 1]) {
+    const x = side * .07;
+    tube(bolt, [[x+.016,1.796,.101], [x-.012,1.758,.112], [x+.006,1.758,.115], [x-.013,1.724,.112]], .007, colors.gold);
+  }
 
   function select(id = 'linNan') {
     for (const outfit of outfitGroups.values()) outfit.visible = false;
