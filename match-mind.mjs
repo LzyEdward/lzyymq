@@ -16,7 +16,8 @@ const signaturePlays={
  momota:{net:{push:2.15,net:1.23},rear:{drop:1.65},follow:'push',step:.08},
  shiYuqi:{net:{net:1.4},rear:{drop:1.65},follow:'drop',step:.15,straightAttack:true},
  viktorAxelsen:{net:{push:1.65},rear:{smash:1.8},follow:'smash',step:.10,steepAttack:true},
- ginting:{net:{netkill:2.1,push:1.5},rear:{drive:1.45},follow:'drive',step:.23}
+ ginting:{net:{netkill:2.1,push:1.5},rear:{drive:1.45},follow:'drive',step:.23},
+ linZhiyuan:{net:{push:2.0,netcross:1.7,netkill:2.0},rear:{smash:2.4,slicesmash:1.8,drive:1.5},follow:'smash',step:.12,steepAttack:true}
 };
 export function resolveCharacter(profile='auto',style='allround'){
  return OPPONENT_CHARACTERS[profile]?profile:({linDan08:'attack',leeChongWei:'counter',chenLong:'defend',taufik:'netpress'})[style]||'balanced';

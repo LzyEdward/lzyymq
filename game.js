@@ -13,7 +13,7 @@ import { createAthlete } from './athlete.mjs';
 import {cameraMode,toggleCameraMode,orbitLook,thirdPersonPose,thirdPersonLift,thirdPersonFov,shuttleScreenCue,THIRD_PERSON_PITCH,avatarObstruction,avatarSwingTime} from './camera-mode.mjs';
 import { movementVector, gradeContact, strokeOutcome, shotTarget, SHOT_DEPTHS, Dash, targetDistance, DRILL_TARGETS, practiceFeed, smartStroke, racketPowerBoost, techniqueTarget } from './gameplay.mjs';
 import { OPPONENT_LEVELS, LEVEL_DESCRIPTIONS, LEVEL_REFERENCES, opponentLevel, placementSpread, singlesServiceSide, matchFinished, rankName, freshCareer, parseCareer, settleMatch, worldStandings } from './competition.mjs';
-import {peakLinDan,planOpponentStroke,recoveryBase,opponentFootwork,opponentReceiveMissChance,opponentStrokeExecution,opponentServePlan,opponentDriveSpeed,opponentContactWindow,opponentStance,defensiveIntercept,opponentReceiveBase,opponentWeaknessProfile,opponentWeaknessKey} from './opponent-ai.mjs';
+import {peakLinDan,peakLinZhiyuan,opponentFacingPlayer,planOpponentStroke,recoveryBase,opponentFootwork,opponentReceiveMissChance,opponentStrokeExecution,opponentServePlan,opponentDriveSpeed,opponentContactWindow,opponentStance,defensiveIntercept,opponentReceiveBase,opponentWeaknessProfile,opponentWeaknessKey} from './opponent-ai.mjs';
 import { trackAngles, stepTracking, highBallOffset, stepHighBallOffset, manualLookTakeover, overheadPreparation } from './tracking.mjs';
 import { loadSurfaceMaps, createEnvironment, CourtPresentation } from './presentation.mjs';
 import { createViewmodel } from './viewmodel.mjs';
@@ -126,7 +126,7 @@ function closeLineReview() {
   }
 }
 for(const entity of [player,opponent,ball]){entity.previous=entity.pos.clone();entity.renderPos=entity.pos.clone();}
-let renderer, scene, camera, racket, shuttle, bot, landingMarker, targetMarker, aimMarker, shuttleShadow, shuttleFootprint, net, courtScore, presentation, surfaceMaps;
+let renderer, scene, camera, racket, shuttle, bot, regularOpponent=null, zhiyuanOpponent=null, landingMarker, targetMarker, aimMarker, shuttleShadow, shuttleFootprint, net, courtScore, presentation, surfaceMaps;
 let receiveMarker, shuttleHeightLine;
 let playerAvatar=null;
 let playerCosmetics=null;
@@ -397,8 +397,10 @@ function applyRacketSkin(skin=state.racketSkin){
  renderBudget.invalidate();
 }
 
-function createOpponent() {
-  const athlete = createAthlete(THREE, createRacket,{skinMap:surfaceMaps?.athleteSkin,mergeGeometries});
+function createOpponent({ linNanModel = false } = {}) {
+  const portraitMap = linNanModel ? new THREE.TextureLoader().load(new URL('./assets/lin-nan-head.webp',import.meta.url).href,()=>renderBudget.invalidate()) : null;
+  const uniformMap = linNanModel ? new THREE.TextureLoader().load(new URL('./assets/textures/shenzhen-polo.webp',import.meta.url).href,()=>renderBudget.invalidate()) : null;
+  const athlete = createAthlete(THREE, createRacket,{skinMap:surfaceMaps?.athleteSkin,mergeGeometries,portraitMap,uniformMap});
   scene.add(athlete.root);
   const label = textPanel('INTERNATIONAL  /  01', 1.42, .19, { bg: '#173b35', color: '#f0d2a2', size: 72 });
   label.position.set(0, 2.05, 0); athlete.root.add(label);
@@ -406,8 +408,24 @@ function createOpponent() {
   return { ...athlete, label, headband };
 }
 
+function selectOpponentModel(id){
+  if(!regularOpponent)regularOpponent=bot;
+  if(id==='linZhiyuan'){
+    if(!zhiyuanOpponent){
+      zhiyuanOpponent=createOpponent({linNanModel:true});
+      zhiyuanOpponent.root.visible=false;
+      zhiyuanOpponent.root.name='巅峰林致远 · 林楠真人头模与深圳校服';
+    }
+    regularOpponent.root.visible=false;zhiyuanOpponent.root.visible=true;bot=zhiyuanOpponent;
+    return;
+  }
+  if(zhiyuanOpponent)zhiyuanOpponent.root.visible=false;
+  regularOpponent.root.visible=true;bot=regularOpponent;
+}
 function applyOpponentIdentity(id){
-  if(!bot)return;const rival=id?tourStar(id):null;
+  if(!bot)return;
+  selectOpponentModel(id);
+  const rival=id?tourStar(id):null;
   if(!rival){bot.setKit(state.opponentStyle);bot.root.scale.set(1,1,1);bot.headband.visible=false;for(const side of [0,1])bot.setWristband(side,false,'#a1c5bd');return;}
   const {accent,build}=matchKit(rival);bot.setKit(rival);
   const width=.94+(rival.seed%7)*.018,height=.955+(rival.seed%8)*.013,depth=.96+((rival.seed*3)%6)*.016;
@@ -573,8 +591,9 @@ function tone(freq, duration, volume, end = freq) {
 function currentMatchIntent(){return matchIntent({opponentId:state.mode==='match'?state.currentOpponentId:'',profile:state.profile,style:state.opponentStyle,score:state.score,points:state.matchPoints,energy:opponent.energy,recent:matchTactics.points,pattern:opponentMemory.pattern()});}
 function selectedRival(){return TOUR_STARS[$('#opponent-star').value];}
 function matchDifficulty(rival,tournament=false){
+  if(tournament||rival?.id==='linZhiyuan')return rival?.difficulty||'legend';
   const key=$('#difficulty').value;
-  return tournament||key==='auto' ? rival?.difficulty||'master' : key;
+  return key==='auto'?rival?.difficulty||'master':key;
 }
 function exhibitionOpponent(){
   const selected=$('#opponent-star').value;
@@ -584,7 +603,7 @@ function exhibitionOpponent(){
 function updateCharacterPreview(){
   const rival=selectedRival(),all=$('#opponent-star').value==='allRandom';
   const peak=peakLinDan(opponentLevel(matchDifficulty(rival)),rival?.id).peak;
-  $('#character-preview').textContent=rival ? (peak ? '巅峰林丹 · 10 级挑战 · 高点突击与连续压迫' : `${rival.name} · ${rival.country} · ${rival.signature}`) :
+  $('#character-preview').textContent=rival ? (rival.boss ? '终极 Boss · 巅峰林致远 · 林楠本人正面头模' : peak ? '巅峰林丹 · 10 级挑战 · 高点突击与连续压迫' : `${rival.name} · ${rival.country} · ${rival.signature}`) :
     `${all?'全阵容':'知名球星'}随机 · ${all?EXHIBITION_ROSTER.length:FEATURED_STARS.length} 位轮换，优先避开近期交手的球员`;
 }
 function renderTourHub(){
@@ -612,16 +631,20 @@ function populateOpponentStars(){
     for(const id of ids){const rival=tourStar(id);group.append(new Option(rival.name+' · '+rival.country,id));}
     select.append(group);
   }
+  const finalBoss=document.createElement('optgroup');finalBoss.label='终极挑战';
+  finalBoss.append(new Option('终极 Boss · 巅峰林致远（林楠真人建模）','linZhiyuan'));
+  select.append(finalBoss);
   select.addEventListener('change',()=>{updateCharacterPreview();updateDifficultyUI();});
   $('#difficulty').addEventListener('change',updateCharacterPreview);
 }
 function showMatchIntro(mode='match'){
   const current=mode==='tournament'?currentTourMatch(tour):null,rival=current?.opponent||tourStar(state.currentOpponentId||'peterGade'),e=current?.event||tourEvent('olympics');
   const playerName=PLAYER_NAME,peak=peakLinDan(opponentLevel(matchDifficulty(rival,!!current)),rival.id).peak;
-  $('#intro-rival-portrait').src=new URL('./assets/lineup/'+rival.id+'.webp',import.meta.url).href;
-  $('#intro-rival-portrait').alt=rival.name+'的游戏形象';
+  const portraitId=rival.boss?'linNan':rival.id;
+  $('#intro-rival-portrait').src=new URL('./assets/lineup/'+portraitId+'.webp',import.meta.url).href;
+  $('#intro-rival-portrait').alt=rival.boss?'林楠本人真人建模':rival.name+'的游戏形象';
   $('#first-controls').hidden=state.controlsChosen===true;
-  $('#intro-kicker').textContent=current?`WORLD TOUR · ${current.round}`:'OLYMPIC CENTER COURT · EXHIBITION';$('#intro-event-name').textContent=current?e.name:'巴黎奥运会羽毛球赛';$('#intro-venue').textContent=`${e.city} · ${e.venue}`;$('#intro-player-name').textContent=playerName;$('#intro-player-style').textContent='深圳天才高中生 · 单打选手';$('#intro-rival-name').textContent=peak?'巅峰林丹':rival.name;$('#intro-rival-rank').textContent=`SEED ${String(rival.seed).padStart(2,'0')}`;$('#intro-rival-meta').textContent=`${rival.country} · ${opponentLevel(matchDifficulty(rival,!!current)).tier} 级 · ${rival.signature}`;$('#intro-rival-signature').textContent=`${rival.latin} · ${rival.era}`;$('#intro-round').textContent=current?.round||'单场挑战';$('#intro-surface').textContent=e.surface;$('#intro-crowd').textContent=e.crowd;$('#intro-story').textContent=current?'巨幅赛场屏亮起，满场观众迎来登场。签表对手已经就位，把这一轮打下来。':'巴黎奥运主赛场灯光全开，满场观众正在等你登场。';$('#match-intro-overlay').classList.remove('hidden');pendingMatchMode=mode;}
+  $('#intro-kicker').textContent=current?`WORLD TOUR · ${current.round}`:'OLYMPIC CENTER COURT · EXHIBITION';$('#intro-event-name').textContent=current?e.name:'巴黎奥运会羽毛球赛';$('#intro-venue').textContent=`${e.city} · ${e.venue}`;$('#intro-player-name').textContent=playerName;$('#intro-player-style').textContent='深圳天才高中生 · 单打选手';$('#intro-rival-name').textContent=rival.boss?'巅峰林致远':peak?'巅峰林丹':rival.name;$('#intro-rival-rank').textContent=`SEED ${String(rival.seed).padStart(2,'0')}`;$('#intro-rival-meta').textContent=rival.boss?'终极 Boss · 无常规等级上限 · 林楠真人建模':`${rival.country} · ${opponentLevel(matchDifficulty(rival,!!current)).tier} 级 · ${rival.signature}`;$('#intro-rival-signature').textContent=rival.boss?'他的脸、发型、校服均采用林楠现有模型':`${rival.latin} · ${rival.era}`;$('#intro-round').textContent=current?.round||'单场挑战';$('#intro-surface').textContent=e.surface;$('#intro-crowd').textContent=e.crowd;$('#intro-story').textContent=current?'巨幅赛场屏亮起，满场观众迎来登场。签表对手已经就位，把这一轮打下来。':'巴黎奥运主赛场灯光全开，满场观众正在等你登场。';$('#match-intro-overlay').classList.remove('hidden');pendingMatchMode=mode;}
 let pendingMatchMode='match',introPreviousMatch=null;
 function launchMatch(mode='match',rivalId=null){
   stopStandCheer();standAudio?.quiet();
@@ -692,7 +715,7 @@ function cycleShotDirection(){
 }
 function currentOpponentLevel(){
   const level=effectiveOpponentLevel(opponentLevel(state.difficulty),state.opponentStyle,state.opponentStats);
-  return state.mode==='match'?peakLinDan(level,state.currentOpponentId):level;
+  return state.mode==='match'?peakLinZhiyuan(peakLinDan(level,state.currentOpponentId),state.currentOpponentId):level;
 }
 function refreshPlayerStats(){state.playerStats=playerStatsFromInputs();}
 function chooseLanding(target){
@@ -721,7 +744,7 @@ function previewOpponentLevel(){
   if(state.screen==='play'||state.screen==='pause')return currentOpponentLevel();
   const rival=selectedRival();
   const style=rival?.style;
-  return peakLinDan(effectiveOpponentLevel(opponentLevel(matchDifficulty(rival)),style||'allround',state.opponentStats),rival?.id);
+  return peakLinZhiyuan(peakLinDan(effectiveOpponentLevel(opponentLevel(matchDifficulty(rival)),style||'allround',state.opponentStats),rival?.id),rival?.id);
 }
 function updateTechniqueSummary(){
   if(!techniquePanel)return;
@@ -740,12 +763,12 @@ function initTechniquePanel(){
   });
 }
 function updateDifficultyUI(){
-  if(state.screen==='menu')bot?.setKit?.(selectedRival()||'allround');renderBudget.invalidate();
+  if(state.screen==='menu'){if(selectedRival())applyOpponentIdentity(selectedRival().id);else{selectOpponentModel('');bot?.setKit?.('allround');}}renderBudget.invalidate();
   const level=previewOpponentLevel();
   updateTechniqueSummary();
 
   if($('#difficulty').value==='auto'&&!selectedRival()&&state.screen==='menu'){$('#difficulty-detail').textContent='单场挑战按抽到的球星取巅峰等级，开场显示实际级别。自由对打默认 5 级。';return;}
-  $('#difficulty-detail').textContent=`参考：${LEVEL_REFERENCES[level.tier]}。${LEVEL_DESCRIPTIONS[level.tier]}。移动 ${level.speed.toFixed(1)} m/s · 反应 ${(level.reaction*1000).toFixed(0)} ms · 覆盖 ${level.reach.toFixed(2)} m · 稳定 ${Math.round(level.accuracy*100)}%。`;
+  $('#difficulty-detail').textContent=level.boss?'终极 Boss · 巅峰林致远：极限速度、覆盖、接杀与落点。林楠真人头模正面迎战；每万局仅留一次实力意外。':`参考：${LEVEL_REFERENCES[level.tier]}。${LEVEL_DESCRIPTIONS[level.tier]}。移动 ${level.speed.toFixed(1)} m/s · 反应 ${(level.reaction*1000).toFixed(0)} ms · 覆盖 ${level.reach.toFixed(2)} m · 稳定 ${Math.round(level.accuracy*100)}%。`;
 }
 function rankTarget({player,next,rows}) {
   if(next)return `距${next.name}还差 ${next.points-player.points} 分`;
@@ -1597,8 +1620,10 @@ function updateOpponent(dt) {
   const before=opponent.step;opponent.step+=dt*speed*2.7;
   if(speed>.95&&Math.floor(before*1.55)!==Math.floor(opponent.step*1.55))noise(.045,210,.024,'lowpass',clamp((opponent.pos.x-player.pos.x)/5,-.9,.9));
   const angle=incoming?Math.atan2(ball.pos.x-opponent.pos.x,Math.max(.6,ball.pos.z-opponent.pos.z)):Math.atan2(player.pos.x-opponent.pos.x,player.pos.z-opponent.pos.z);
+  const playerAngle=Math.atan2(player.pos.x-opponent.pos.x,player.pos.z-opponent.pos.z);
+  const facing=level.boss?opponentFacingPlayer(angle,playerAngle):angle;
   const coilDirection=clamp((intercept?.x??opponent.pos.x)-opponent.pos.x,-1,1);
-  opponent.facing=damp(opponent.facing||0,clamp(angle+coilDirection*.27*opponent.overheadReady,-1.4,1.4),8,dt);
+  opponent.facing=damp(opponent.facing||0,clamp(facing+coilDirection*.27*opponent.overheadReady,-1.4,1.4),8,dt);
   if(opponent.swing>0){opponent.swing+=dt;if(opponent.swing>.55)opponent.swing=0;}
 }
 function updateBall(dt) {
@@ -2634,7 +2659,7 @@ async function init() {
     presentation=new CourtPresentation(THREE,renderer);presentation.setSize(innerWidth,innerHeight);
     eagleEye = new EagleEyeReview(closeLineReview);
     bootStage='scene';boot({stage:'布置球场与校准操作',percent:75});
-    createHall(); batchHall(); createPlayerRacket(); bot = createOpponent(); createEffects();initTechniquePanel();bindEvents();initCourtPalette();restorePreferences();initRacketGallery();if(safeBoot){$('#quality').value='balanced';applyQuality('balanced');}updateDifficultyUI();
+    createHall(); batchHall(); createPlayerRacket(); bot = createOpponent();regularOpponent=bot; createEffects();initTechniquePanel();bindEvents();initCourtPalette();restorePreferences();initRacketGallery();if(safeBoot){$('#quality').value='balanced';applyQuality('balanced');}updateDifficultyUI();
     canvas.addEventListener('webglcontextlost',event=>{
       event.preventDefault();graphicsLost=true;renderLoop.stop();pauseGame();
       if(state.screen==='review'){reviewReturnScreen='play';eagleEye.close();pauseGame();}

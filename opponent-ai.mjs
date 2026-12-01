@@ -9,6 +9,18 @@ export function peakLinDan(level, opponentId){
   accuracy:Math.min(.998,level.accuracy+.025),power:Math.min(110,level.power*1.08),stamina:level.stamina*1.24};
 }
 
+export function peakLinZhiyuan(level,opponentId){
+ if(opponentId!=='linZhiyuan')return peakLinDan(level,opponentId);
+ return {...level,name:'巅峰林致远',boss:true,peak:true,tier:11,rating:5000,
+  speed:12,acceleration:72,reaction:.018,reach:2.85,
+  anticipation:.9999,accuracy:.99999,attack:.9999,power:110,netSkill:.99999,stamina:1.85};
+}
+
+export function opponentFacingPlayer(shotAngle,playerAngle,limit=.42){
+ const offset=Math.atan2(Math.sin(shotAngle-playerAngle),Math.cos(shotAngle-playerAngle));
+ return playerAngle+clamp(offset,-limit,limit);
+}
+
 // Weaknesses are deliberately expressed as readable tactical lanes.  They
 // are stable for a match, but the caller can reduce them after the opponent
 // has seen the same pattern repeatedly.  This gives the player something to
@@ -23,10 +35,10 @@ const STYLE_WEAKNESS = Object.freeze({
 
 export function opponentWeaknessProfile({level,style='allround',profile='balanced'}={}){
  const tier=clamp(Number(level?.tier)||1,1,10);
- const base=clamp(.52-(tier-1)*.038,.16,.52), factor=STYLE_WEAKNESS[style]||STYLE_WEAKNESS.allround;
+ const base=level?.boss ? 0.009 : clamp(.52-(tier-1)*.038,.16,.52), factor=STYLE_WEAKNESS[style]||STYLE_WEAKNESS.allround;
  const technique={backhand:1-(level?.accuracy??.7)*.26,rear:1-(level?.anticipation??.4)*.22,net:1-(level?.netSkill??.4)*.28,body:1-(level?.anticipation??.4)*.25,recovery:1-(level?.anticipation??.4)*.30};
  const styleRisk=profile==='attack'?{net:1.16,recovery:1.16,rear:.9}:profile==='defend'?{net:.86,rear:1.14,body:1.12}:{};
- return Object.fromEntries(Object.entries(factor).map(([key,mult])=>[key,clamp(base*mult*technique[key]*(styleRisk[key]||1),.045,.58)]));
+ return Object.fromEntries(Object.entries(factor).map(([key,mult])=>[key,clamp(base*mult*technique[key]*(styleRisk[key]||1),level?.boss ? 0.001 : 0.045,.58)]));
 }
 
 export function opponentWeaknessKey({position={x:0,y:1.5,z:-3},shot='clear'}={}){
@@ -121,14 +133,14 @@ export function opponentReceiveMissChance({level,shot='clear',position,distance,
  // The pressure is bounded so low contact or a poor line never becomes a free point.
  const attack=clamp(Number(attackPressure)||0,0,1);
  chance+=attack*(.042+.18*clamp(level.reaction/.56,0,1))*(.72+clamp(incomingSpeed/80,0,1)*.28);
- return clamp(chance*(level.peak?.47:1),0,.72);
+ return clamp(chance*(level.boss ? 0.008 : level.peak ? 0.47 : 1),0,.72);
 }
 
 // Low grades can mishit under pressure and fall short on clears more often.
 export function opponentStrokeExecution({level,type,target,quality=1,energy=100,pressure=0,height=1.5,random=Math.random}){
  const fatigue=1-clamp(energy/100,0,1);
  const netShot=['drop','slicedrop','net','netcross','lift'].includes(type);
- const faultChance=clamp((1-level.accuracy)*.17+(1-quality)*.08+fatigue*.07+(netShot?(1-level.netSkill)*.045:0),0,.24)*(level.peak?.42:1);
+ const faultChance=clamp((1-level.accuracy)*.17+(1-quality)*.08+fatigue*.07+(netShot?(1-level.netSkill)*.045:0),0,.24)*(level.boss ? 0.004 : level.peak ? 0.42 : 1);
  if(random()<faultChance){
   const fault=random()<.55?'net':'out';
   return {target:{...target,x:fault==='out'?Math.sign(target.x||1)*3.35:target.x},fault};
@@ -168,6 +180,7 @@ export function planOpponentStroke({level,position,player,playerVelocity={x:0,z:
  const anticipatedZ=clamp(player.z+playerVelocity.z*(.12+level.anticipation*.24),1.2,6.15);
  const precision=clamp((tier-5)/5,0,1)*level.accuracy;
  const peak=level.peak?clamp(.68+energy*.0032,.68,1):0;
+ const boss=level.boss?1:0;
  const edge=2.03+.24*precision+.16*peak;
  const openX=anticipatedX>.2?-edge:anticipatedX<-.2?edge:(random()<.5?-1:1)*(edge-.13);
  const straight=clamp(position.x*.9,-2.12,2.12),cross=position.x>.1?-1.98:position.x<-.1?1.98:openX;
@@ -257,9 +270,10 @@ export function planOpponentStroke({level,position,player,playerVelocity={x:0,z:
    const soft=['net','netcross','drop','slicedrop'].includes(candidate.type);
    const punish=soft&&anticipatedZ>3.8 ? .35 : 0;
    const preciseAttack=peak&&attackingStrokes.has(candidate.type)&&position.y>2.5 ? .65*peak : 0;
-   candidate.weight*=Math.exp((opening+punish+preciseAttack)*precision*(1.6+peak*1.1)*(1-pressure));
+   const bossAttack=boss&&attackingStrokes.has(candidate.type)&&position.y>2.2 ? .65 : 0;
+   candidate.weight*=Math.exp((opening+punish+preciseAttack+bossAttack)*precision*(1.6+peak*1.1+boss*.7)*(1-pressure));
   }
-  if(pressure>.38+peak*.12){
+  if(pressure>.38+peak*.12+boss*.17){
    if(attackingStrokes.has(candidate.type))candidate.weight*=.12;
    if(['lift','clear'].includes(candidate.type))candidate.weight*=1+pressure*3.2;
    if(['net','netcross'].includes(candidate.type)&&position.y<1.1)candidate.weight*=.4;

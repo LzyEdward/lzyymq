@@ -60,11 +60,12 @@ export const TOUR_STARS = freeze({
   xiaXuanze: freeze({id:'xiaXuanze',name:'夏煊泽',latin:'Xia Xuanze',country:'中国',era:'2003 世锦赛',profile:'attack',style:'linDan08',kit:'linDan08',difficulty:'national',seed:54,signature:'头顶抢攻，直线点杀后上网'}),
   jiXinpeng: freeze({id:'jiXinpeng',name:'吉新鹏',latin:'Ji Xinpeng',country:'中国',era:'2000 奥运会',profile:'counter',style:'chenLong',kit:'chenLong',difficulty:'national',seed:55,signature:'拉吊调动，抓对手回位空当'}),
   liShifeng: freeze({id:'liShifeng',name:'李诗沣',latin:'Li Shifeng',country:'中国',era:'2023 全英公开赛',profile:'attack',style:'linDan08',kit:'linDan08',difficulty:'pro',seed:56,signature:'后场起跳下压，衔接下一拍'}),
+  linZhiyuan: freeze({id:'linZhiyuan',name:'巅峰林致远',latin:'LIN ZHIYUAN',country:'中国',era:'终极挑战',profile:'attack',style:'linDan08',kit:'linZhiyuan',difficulty:'legend',seed:99,signature:'极限覆盖、落点压迫与林楠真人建模',boss:true}),
 });
 
 // Guest rivals enlarge exhibition matchmaking without changing the 32-slot event format.
 export const TOUR_ROSTER = freeze(Object.values(TOUR_STARS).filter(p=>p.seed<=32).sort((a,b)=>a.seed-b.seed).map(p=>p.id));
-export const EXHIBITION_ROSTER = freeze(Object.values(TOUR_STARS).sort((a,b)=>a.seed-b.seed).map(p=>p.id));
+export const EXHIBITION_ROSTER = freeze(Object.values(TOUR_STARS).filter(p=>!p.boss).sort((a,b)=>a.seed-b.seed).map(p=>p.id));
 
 export const FEATURED_STARS = freeze([
   'linDan','leeChongWei','momota','shiYuqi','viktorAxelsen','chenLong','taufik','peterGade',
