@@ -18,6 +18,9 @@ await cp(path.join(root,'grip-rig.mjs'),path.join(out,'grip-rig.mjs'));
 await cp(path.join(root,'school-uniform.mjs'),path.join(out,'school-uniform.mjs'));
 await cp(path.join(root,'portrait-head.mjs'),path.join(out,'portrait-head.mjs'));
 await cp(path.join(root,'mickey-model.mjs'),path.join(out,'mickey-model.mjs'));
+for (const file of ['online-match.mjs', 'online-server.mjs', 'online-client.mjs', 'online.css']) {
+  await cp(path.join(root,file),path.join(out,file));
+}
 await cp(path.join(root,'court-shoe.mjs'),path.join(out,'court-shoe.mjs'));
 await cp(path.join(root,'garment-surfaces.mjs'),path.join(out,'garment-surfaces.mjs'));
 await cp(path.join(root,'court-net.mjs'),path.join(out,'court-net.mjs'));
@@ -56,4 +59,5 @@ for(const file of ['stand-audio.mjs','spectator-head.mjs'])await cp(path.join(ro
 for(const file of ['player-cosmetics.mjs','scorecard.mjs','play-challenges.mjs'])await cp(path.join(root,file),path.join(out,file));
 await cp(path.join(root,'docs'),path.join(out,'docs'),{recursive:true});
 await versionLocalAssets(out);
+await cp(path.join(root, 'node_modules', 'ws'), path.join(out, 'node_modules', 'ws'), {recursive:true});
 console.log('Built self-contained offline game at dist/. Start with: npm run start');

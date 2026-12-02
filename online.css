@@ -1,0 +1,20 @@
+#online-open { display: inline-flex; align-items: center; justify-content: center; background: #183d34; color: #faf4df; border: 2px solid #162f27; box-shadow: 0 4px #162f27; border-radius: 12px; min-height: 44px; padding: 8px 17px; margin-left: 10px; font-weight: 750; }
+#online-open:hover { background: #27594b; }
+#online-dialog { width: min(450px, calc(100% - 28px)); max-height: calc(100dvh - 28px); box-sizing: border-box; color: #16352d; background: #fbf7e8; border: 2px solid #183d34; border-radius: 20px; box-shadow: 0 9px #183d34; padding: clamp(22px, 5vw, 36px); }
+#online-dialog::backdrop { background: #10261bb5; }
+#online-dialog h2 { font-size: 29px; margin: 0 42px 12px 0; line-height: 1.15; }
+#online-status { min-height: 2lh; margin: 0 0 12px; line-height: 1.45; }
+#online-dialog button { color: #183d34; border: 1px solid currentColor; border-radius: 8px; padding: 9px 12px; background: #e4f1db; font-weight: 650; }
+#online-dialog button:disabled { opacity: .5; cursor: default; }
+#online-dialog #online-create, #online-dialog #online-ready { background: #fbd47a; }
+#online-create { width: 100%; }
+#online-dialog #online-close { position: absolute; top: 14px; right: 14px; padding: 4px 9px; background: transparent; }
+#online-dialog input { width: 100%; min-width: 0; box-sizing: border-box; font: inherit; color: inherit; background: #fffdf5; border: 1px solid #507060; border-radius: 8px; padding: 8px 10px; }
+#online-dialog label { display: block; margin: 14px 0 5px; font-weight: 650; }
+#online-dialog details { margin-top: 17px; }
+#online-dialog summary { cursor: pointer; font-weight: 650; }
+.online-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px; }
+#online-room-code { display: block; font-size: 28px; font-family: ui-monospace, monospace; letter-spacing: .13em; }
+#online-ready, #online-leave { margin-top: 15px; }
+body.online-playing #action-tools, body.online-playing #tactic-readout, body.online-playing #opponent-action { display: none; }
+@media (max-width: 420px) { #online-open { margin-left: 5px; margin-top: 7px; min-height: 40px; } }

@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { readFile, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import {attachOnlineRooms} from './online-server.mjs';
 const scriptRoot = path.dirname(fileURLToPath(import.meta.url));
 const root = existsSync(path.join(scriptRoot, 'vendor', 'three', 'build', 'three.module.js')) ? scriptRoot : path.join(scriptRoot, 'dist');
 let port = Number(process.env.PORT || 5173);
@@ -13,6 +14,9 @@ const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
 const server=http.createServer(async (req, res) => {
   try {
     const requested = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+    if (requested.split(/[\\/]/).some(part => part.startsWith('.')) || /^\/node_modules(?:\/|$)/.test(requested)) {
+      res.writeHead(404); res.end('Not found'); return;
+    }
     let file = path.resolve(root, '.' + requested);
     if (file !== root && !file.startsWith(root + path.sep)) throw new Error('Invalid path');
     if ((await stat(file)).isDirectory()) file = path.join(file, 'index.html');
@@ -21,6 +25,7 @@ const server=http.createServer(async (req, res) => {
     res.end(data);
   } catch { res.writeHead(404); res.end('Not found'); }
 });
+attachOnlineRooms(server, {allowedOrigins: (process.env.ONLINE_ORIGINS || '').split(',').map(value => value.trim()).filter(Boolean)});
 server.on('error',error=>{
   if(error.code==='EADDRINUSE'&&port<initialPort+30){port++;server.listen(port,host);return;}
   console.error(`Cannot start Feather Court: ${error.message}`);process.exitCode=1;
