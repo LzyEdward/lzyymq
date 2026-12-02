@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {OPPONENT_LEVELS,singlesServiceSide} from '../competition.mjs';
-import {peakLinDan,opponentFootwork,planOpponentStroke,recoveryBase,opponentReceiveMissChance,opponentStrokeExecution,opponentServeTarget,opponentServePlan,opponentDriveSpeed,defensiveIntercept,opponentWeaknessProfile,opponentWeaknessKey,opponentStance} from '../opponent-ai.mjs';
+import {peakLinDan,peakLinZhiyuan,opponentFacingPlayer,opponentFootwork,planOpponentStroke,recoveryBase,opponentReceiveMissChance,opponentStrokeExecution,opponentServeTarget,opponentServePlan,opponentDriveSpeed,defensiveIntercept,opponentWeaknessProfile,opponentWeaknessKey,opponentStance} from '../opponent-ai.mjs';
 import {advance,COURT,predict,solveShot} from '../physics.mjs';
 
 const level=key=>OPPONENT_LEVELS[key];
@@ -293,6 +293,24 @@ test('an elite high contact can drive flat and quickly through the rear corner',
  assert.ok(flat.time<slow.time*.76);
  assert.ok(flat.height<slow.height);
  assert.ok(quick.landing.z>6&&regular.landing.z>6);
+});
+
+test('peak Lin Zhiyuan is a distinct ultimate Boss beyond grade-ten Lin Dan',()=>{
+ const ordinary={tier:10,rating:2950,speed:7.8,reaction:.065,reach:2,anticipation:.99,accuracy:.99,attack:.98,power:100,netSkill:.99,stamina:1};
+ assert.equal(peakLinZhiyuan(ordinary,'linDan').name,'巅峰林丹');
+ const boss=peakLinZhiyuan(ordinary,'linZhiyuan');
+ assert.equal(boss.name,'巅峰林致远');assert.equal(boss.tier,11);assert.equal(boss.boss,true);
+ assert.ok(boss.speed>11.5&&boss.reaction<.02&&boss.reach>2.8&&boss.accuracy>.9999&&boss.power===110);
+ const chance=opponentReceiveMissChance({level:boss,shot:'smash',position:{x:0,y:2.8,z:-3.7},distance:.5,reach:boss.reach,energy:100,attackPressure:.2,incomingSpeed:54});
+ assert.ok(chance>0&&chance<.001);
+});
+
+test('the ultimate Boss keeps his face toward the player while tracking a distant shuttle',()=>{
+ const playerAngle=.16,shotAngle=Math.PI-.08;
+ const facing=opponentFacingPlayer(shotAngle,playerAngle);
+ const difference=Math.atan2(Math.sin(facing-playerAngle),Math.cos(facing-playerAngle));
+ assert.ok(Math.abs(difference)<=.42);
+ assert.ok(Math.abs(facing-playerAngle)<Math.abs(Math.atan2(Math.sin(shotAngle-playerAngle),Math.cos(shotAngle-playerAngle))));
 });
 
 test('the peak preset is exclusive to grade ten Lin Dan and a clean winner remains possible',()=>{

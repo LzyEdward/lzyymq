@@ -20,6 +20,9 @@ test('each career save contains a complete 32-slot knockout bracket',()=>{
 test('exhibition pool expands beyond the tournament roster and rotates away from recent rivals',()=>{
   assert.equal(new Set(EXHIBITION_ROSTER.map(id=>star(id).latin)).size,EXHIBITION_ROSTER.length);
   assert.equal(star('axelsenOld').id,'viktorAxelsen');
+ assert.equal(star('linZhiyuan').boss,true);
+ assert.equal(EXHIBITION_ROSTER.includes('linZhiyuan'),false);
+ assert.equal(TOUR_ROSTER.includes('linZhiyuan'),false);
   for(const id of ['linDan','momota','shiYuqi','liShifeng','lohKeanYew','xiaXuanze','yangYang']){
     assert.ok(EXHIBITION_ROSTER.includes(id)&&FEATURED_STARS.includes(id));
   }
