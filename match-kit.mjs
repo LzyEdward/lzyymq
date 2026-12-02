@@ -8,6 +8,8 @@ const palettes=[
 ];
 const known={
  linNan:['LIN N','LZYYMQ',0,'crop','#ffe9d7'],linZhiyuan:['LIN N','LZYYMQ',0,'crop','#ffe9d7'],
+ mickey:['MICKEY','DISNEY',1,'crop','#f5c5a2','#17171b'],
+ mysteriousMickey:['MICKEY','DISNEY',1,'crop','#f5c5a2','#17171b'],
  liShifeng:['LI S F','CHN',1,'crew','#ffeada'],lohKeanYew:['LOH K Y','SGP',0,'crop','#ffe9da'],
  xiaXuanze:['XIA X Z','CHN',1,'crew','#ffe9d8'],jiXinpeng:['JI X P','CHN',2,'part','#ffe9dc'],
  yangYang:['YANG Y','CHN',1,'part','#ffeadc'],hendrawan:['HENDRAWAN','INA',4,'crew','#f3d8c3'],

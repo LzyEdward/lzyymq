@@ -1,5 +1,6 @@
 import {crowdReaction,createStandAudio} from './stand-audio.mjs';
 import {matchKit} from './match-kit.mjs';
+import {createMickeyModel} from './mickey-model.mjs';
 import * as THREE from './vendor/three/build/three.module.js';
 import { mergeGeometries } from './vendor/three/addons/utils/BufferGeometryUtils.js';
 import { COURT, advance, solveShot, predict, winnerOnLanding, landingCall, clamp, damp, groundCrossing, createGroundMotion, stepGroundMotion } from './physics.mjs';
@@ -13,7 +14,7 @@ import { createAthlete } from './athlete.mjs';
 import {cameraMode,toggleCameraMode,orbitLook,thirdPersonPose,thirdPersonLift,thirdPersonFov,shuttleScreenCue,THIRD_PERSON_PITCH,avatarObstruction,avatarSwingTime} from './camera-mode.mjs';
 import { movementVector, gradeContact, strokeOutcome, shotTarget, SHOT_DEPTHS, Dash, targetDistance, DRILL_TARGETS, practiceFeed, smartStroke, racketPowerBoost, techniqueTarget } from './gameplay.mjs';
 import { OPPONENT_LEVELS, LEVEL_DESCRIPTIONS, LEVEL_REFERENCES, opponentLevel, placementSpread, singlesServiceSide, matchFinished, rankName, freshCareer, parseCareer, settleMatch, worldStandings } from './competition.mjs';
-import {peakLinDan,peakLinZhiyuan,opponentFacingPlayer,planOpponentStroke,recoveryBase,opponentFootwork,opponentReceiveMissChance,opponentStrokeExecution,opponentServePlan,opponentDriveSpeed,opponentContactWindow,opponentStance,defensiveIntercept,opponentReceiveBase,opponentWeaknessProfile,opponentWeaknessKey} from './opponent-ai.mjs';
+import {peakLinDan,peakLinZhiyuan,peakMickey,opponentFacingPlayer,planOpponentStroke,recoveryBase,opponentFootwork,opponentReceiveMissChance,opponentStrokeExecution,opponentServePlan,opponentDriveSpeed,opponentContactWindow,opponentStance,defensiveIntercept,opponentReceiveBase,opponentWeaknessProfile,opponentWeaknessKey} from './opponent-ai.mjs';
 import { trackAngles, stepTracking, highBallOffset, stepHighBallOffset, manualLookTakeover, overheadPreparation } from './tracking.mjs';
 import { loadSurfaceMaps, createEnvironment, CourtPresentation } from './presentation.mjs';
 import { createViewmodel } from './viewmodel.mjs';
@@ -126,7 +127,7 @@ function closeLineReview() {
   }
 }
 for(const entity of [player,opponent,ball]){entity.previous=entity.pos.clone();entity.renderPos=entity.pos.clone();}
-let renderer, scene, camera, racket, shuttle, bot, regularOpponent=null, zhiyuanOpponent=null, landingMarker, targetMarker, aimMarker, shuttleShadow, shuttleFootprint, net, courtScore, presentation, surfaceMaps;
+let renderer, scene, camera, racket, shuttle, bot, regularOpponent=null, zhiyuanOpponent=null, mickeyOpponent=null, landingMarker, targetMarker, aimMarker, shuttleShadow, shuttleFootprint, net, courtScore, presentation, surfaceMaps;
 let receiveMarker, shuttleHeightLine;
 let playerAvatar=null;
 let playerCosmetics=null;
@@ -397,10 +398,11 @@ function applyRacketSkin(skin=state.racketSkin){
  renderBudget.invalidate();
 }
 
-function createOpponent({ linNanModel = false } = {}) {
+function createOpponent({ linNanModel = false, mickeyModel = false } = {}) {
   const portraitMap = linNanModel ? new THREE.TextureLoader().load(new URL('./assets/lin-nan-head.webp',import.meta.url).href,()=>renderBudget.invalidate()) : null;
   const uniformMap = linNanModel ? new THREE.TextureLoader().load(new URL('./assets/textures/shenzhen-polo.webp',import.meta.url).href,()=>renderBudget.invalidate()) : null;
   const athlete = createAthlete(THREE, createRacket,{skinMap:surfaceMaps?.athleteSkin,mergeGeometries,portraitMap,uniformMap});
+  if(mickeyModel)createMickeyModel(THREE,athlete);
   scene.add(athlete.root);
   const label = textPanel('INTERNATIONAL  /  01', 1.42, .19, { bg: '#173b35', color: '#f0d2a2', size: 72 });
   label.position.set(0, 2.05, 0); athlete.root.add(label);
@@ -416,10 +418,21 @@ function selectOpponentModel(id){
       zhiyuanOpponent.root.visible=false;
       zhiyuanOpponent.root.name='巅峰林致远 · 林楠真人头模与深圳校服';
     }
-    regularOpponent.root.visible=false;zhiyuanOpponent.root.visible=true;bot=zhiyuanOpponent;
+    regularOpponent.root.visible=false;if(mickeyOpponent)mickeyOpponent.root.visible=false;
+    zhiyuanOpponent.root.visible=true;bot=zhiyuanOpponent;
     return;
   }
+  if(id==='mysteriousMickey'){
+    if(!mickeyOpponent){
+      mickeyOpponent=createOpponent({mickeyModel:true});
+      mickeyOpponent.root.visible=false;
+      mickeyOpponent.root.name='神秘米老鼠 · 迪士尼彩色卡通建模';
+    }
+    regularOpponent.root.visible=false;if(zhiyuanOpponent)zhiyuanOpponent.root.visible=false;
+    mickeyOpponent.root.visible=true;bot=mickeyOpponent;return;
+  }
   if(zhiyuanOpponent)zhiyuanOpponent.root.visible=false;
+  if(mickeyOpponent)mickeyOpponent.root.visible=false;
   regularOpponent.root.visible=true;bot=regularOpponent;
 }
 function applyOpponentIdentity(id){
@@ -430,7 +443,7 @@ function applyOpponentIdentity(id){
   const {accent,build}=matchKit(rival);bot.setKit(rival);
   const width=.94+(rival.seed%7)*.018,height=.955+(rival.seed%8)*.013,depth=.96+((rival.seed*3)%6)*.016;
   if(build.some(n=>n!==1))bot.root.scale.fromArray(build);else bot.root.scale.set(width,height,depth);
-  bot.headband.visible=[4,9,13,18,24,27,34,39,43].includes(rival.seed);bot.headband.material.color.set(accent);for(const i of [0,1])bot.setWristband(i,(rival.seed+i)%3!==0,(rival.seed+i)%4===0?accent:'#e7e8de');
+  bot.headband.visible=[4,9,13,18,24,27,34,39,43].includes(rival.seed);bot.headband.material.color.set(accent);for(const i of [0,1])bot.setWristband(i,id!=='mysteriousMickey'&&(rival.seed+i)%3!==0,(rival.seed+i)%4===0?accent:'#e7e8de');
   const ctx=bot.label.material.map.image.getContext('2d');ctx.clearRect(0,0,1024,256);ctx.fillStyle='#142c28';ctx.fillRect(0,0,1024,256);ctx.fillStyle=accent;ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='700 94px "Segoe UI","Microsoft YaHei"';ctx.fillText(rival.name,512,106);ctx.font='42px "Segoe UI",sans-serif';ctx.fillText(rival.latin.toUpperCase(),512,193);bot.label.material.map.needsUpdate=true;
 }
 
@@ -591,7 +604,7 @@ function tone(freq, duration, volume, end = freq) {
 function currentMatchIntent(){return matchIntent({opponentId:state.mode==='match'?state.currentOpponentId:'',profile:state.profile,style:state.opponentStyle,score:state.score,points:state.matchPoints,energy:opponent.energy,recent:matchTactics.points,pattern:opponentMemory.pattern()});}
 function selectedRival(){return TOUR_STARS[$('#opponent-star').value];}
 function matchDifficulty(rival,tournament=false){
-  if(tournament||rival?.id==='linZhiyuan')return rival?.difficulty||'legend';
+  if(tournament||rival?.boss)return rival?.difficulty||'legend';
   const key=$('#difficulty').value;
   return key==='auto'?rival?.difficulty||'master':key;
 }
@@ -603,7 +616,7 @@ function exhibitionOpponent(){
 function updateCharacterPreview(){
   const rival=selectedRival(),all=$('#opponent-star').value==='allRandom';
   const peak=peakLinDan(opponentLevel(matchDifficulty(rival)),rival?.id).peak;
-  $('#character-preview').textContent=rival ? (rival.boss ? '终极 Boss · 巅峰林致远 · 林楠本人正面头模' : peak ? '巅峰林丹 · 10 级挑战 · 高点突击与连续压迫' : `${rival.name} · ${rival.country} · ${rival.signature}`) :
+  $('#character-preview').textContent=rival ? (rival.id==='mysteriousMickey' ? '终极 Boss · 彩色全身 3D 米老鼠 · 极限回球挑战' : rival.boss ? '终极 Boss · 巅峰林致远 · 林楠本人正面头模' : peak ? '巅峰林丹 · 10 级挑战 · 高点突击与连续压迫' : `${rival.name} · ${rival.country} · ${rival.signature}`) :
     `${all?'全阵容':'知名球星'}随机 · ${all?EXHIBITION_ROSTER.length:FEATURED_STARS.length} 位轮换，优先避开近期交手的球员`;
 }
 function renderTourHub(){
@@ -633,6 +646,7 @@ function populateOpponentStars(){
   }
   const finalBoss=document.createElement('optgroup');finalBoss.label='终极挑战';
   finalBoss.append(new Option('终极 Boss · 巅峰林致远（林楠真人建模）','linZhiyuan'));
+  finalBoss.append(new Option('终极 Boss · 神秘米老鼠（彩色迪士尼建模）','mysteriousMickey'));
   select.append(finalBoss);
   select.addEventListener('change',()=>{updateCharacterPreview();updateDifficultyUI();});
   $('#difficulty').addEventListener('change',updateCharacterPreview);
@@ -641,10 +655,12 @@ function showMatchIntro(mode='match'){
   const current=mode==='tournament'?currentTourMatch(tour):null,rival=current?.opponent||tourStar(state.currentOpponentId||'peterGade'),e=current?.event||tourEvent('olympics');
   const playerName=PLAYER_NAME,peak=peakLinDan(opponentLevel(matchDifficulty(rival,!!current)),rival.id).peak;
   const portraitId=rival.boss?'linNan':rival.id;
-  $('#intro-rival-portrait').src=new URL('./assets/lineup/'+portraitId+'.webp',import.meta.url).href;
-  $('#intro-rival-portrait').alt=rival.boss?'林楠本人真人建模':rival.name+'的游戏形象';
+  $('#intro-rival-portrait').src=rival.id==='mysteriousMickey'?new URL('./assets/mickey-mouse-colored.svg',import.meta.url).href:new URL('./assets/lineup/'+portraitId+'.webp',import.meta.url).href;
+  $('#intro-rival-portrait').alt=rival.id==='mysteriousMickey'?'彩色迪士尼米老鼠角色图':rival.boss?'林楠本人真人建模':rival.name+'的游戏形象';
   $('#first-controls').hidden=state.controlsChosen===true;
-  $('#intro-kicker').textContent=current?`WORLD TOUR · ${current.round}`:'OLYMPIC CENTER COURT · EXHIBITION';$('#intro-event-name').textContent=current?e.name:'巴黎奥运会羽毛球赛';$('#intro-venue').textContent=`${e.city} · ${e.venue}`;$('#intro-player-name').textContent=playerName;$('#intro-player-style').textContent='深圳天才高中生 · 单打选手';$('#intro-rival-name').textContent=rival.boss?'巅峰林致远':peak?'巅峰林丹':rival.name;$('#intro-rival-rank').textContent=`SEED ${String(rival.seed).padStart(2,'0')}`;$('#intro-rival-meta').textContent=rival.boss?'终极 Boss · 无常规等级上限 · 林楠真人建模':`${rival.country} · ${opponentLevel(matchDifficulty(rival,!!current)).tier} 级 · ${rival.signature}`;$('#intro-rival-signature').textContent=rival.boss?'他的脸、发型、校服均采用林楠现有模型':`${rival.latin} · ${rival.era}`;$('#intro-round').textContent=current?.round||'单场挑战';$('#intro-surface').textContent=e.surface;$('#intro-crowd').textContent=e.crowd;$('#intro-story').textContent=current?'巨幅赛场屏亮起，满场观众迎来登场。签表对手已经就位，把这一轮打下来。':'巴黎奥运主赛场灯光全开，满场观众正在等你登场。';$('#match-intro-overlay').classList.remove('hidden');pendingMatchMode=mode;}
+  $('#intro-kicker').textContent=current?`WORLD TOUR · ${current.round}`:'OLYMPIC CENTER COURT · EXHIBITION';$('#intro-event-name').textContent=current?e.name:'巴黎奥运会羽毛球赛';$('#intro-venue').textContent=`${e.city} · ${e.venue}`;$('#intro-player-name').textContent=playerName;$('#intro-player-style').textContent='深圳天才高中生 · 单打选手';$('#intro-rival-name').textContent=rival.boss?'巅峰林致远':peak?'巅峰林丹':rival.name;$('#intro-rival-rank').textContent=`SEED ${String(rival.seed).padStart(2,'0')}`;$('#intro-rival-meta').textContent=rival.boss?'终极 Boss · 无常规等级上限 · 林楠真人建模':`${rival.country} · ${opponentLevel(matchDifficulty(rival,!!current)).tier} 级 · ${rival.signature}`;$('#intro-rival-signature').textContent=rival.boss?'他的脸、发型、校服均采用林楠现有模型':`${rival.latin} · ${rival.era}`;$('#intro-round').textContent=current?.round||'单场挑战';$('#intro-surface').textContent=e.surface;$('#intro-crowd').textContent=e.crowd;$('#intro-story').textContent=current?'巨幅赛场屏亮起，满场观众迎来登场。签表对手已经就位，把这一轮打下来。':'巴黎奥运主赛场灯光全开，满场观众正在等你登场。';$('#match-intro-overlay').classList.remove('hidden');pendingMatchMode=mode;
+  if(rival.id==='mysteriousMickey'){$('#intro-rival-name').textContent=rival.name;$('#intro-rival-meta').textContent='终极 Boss · 彩色全身 3D 模型 · 极限回球挑战';$('#intro-rival-signature').textContent='超越巅峰林丹的启动速度 · 抢网封角 · 连续压迫';}
+}
 let pendingMatchMode='match',introPreviousMatch=null;
 function launchMatch(mode='match',rivalId=null){
   stopStandCheer();standAudio?.quiet();
@@ -715,7 +731,7 @@ function cycleShotDirection(){
 }
 function currentOpponentLevel(){
   const level=effectiveOpponentLevel(opponentLevel(state.difficulty),state.opponentStyle,state.opponentStats);
-  return state.mode==='match'?peakLinZhiyuan(peakLinDan(level,state.currentOpponentId),state.currentOpponentId):level;
+  return state.mode==='match'?peakMickey(peakLinZhiyuan(peakLinDan(level,state.currentOpponentId),state.currentOpponentId),state.currentOpponentId):level;
 }
 function refreshPlayerStats(){state.playerStats=playerStatsFromInputs();}
 function chooseLanding(target){
@@ -744,7 +760,7 @@ function previewOpponentLevel(){
   if(state.screen==='play'||state.screen==='pause')return currentOpponentLevel();
   const rival=selectedRival();
   const style=rival?.style;
-  return peakLinZhiyuan(peakLinDan(effectiveOpponentLevel(opponentLevel(matchDifficulty(rival)),style||'allround',state.opponentStats),rival?.id),rival?.id);
+  return peakMickey(peakLinZhiyuan(peakLinDan(effectiveOpponentLevel(opponentLevel(matchDifficulty(rival)),style||'allround',state.opponentStats),rival?.id),rival?.id),rival?.id);
 }
 function updateTechniqueSummary(){
   if(!techniquePanel)return;
@@ -768,7 +784,7 @@ function updateDifficultyUI(){
   updateTechniqueSummary();
 
   if($('#difficulty').value==='auto'&&!selectedRival()&&state.screen==='menu'){$('#difficulty-detail').textContent='单场挑战按抽到的球星取巅峰等级，开场显示实际级别。自由对打默认 5 级。';return;}
-  $('#difficulty-detail').textContent=level.boss?'终极 Boss · 巅峰林致远：极限速度、覆盖、接杀与落点。林楠真人头模正面迎战；每万局仅留一次实力意外。':`参考：${LEVEL_REFERENCES[level.tier]}。${LEVEL_DESCRIPTIONS[level.tier]}。移动 ${level.speed.toFixed(1)} m/s · 反应 ${(level.reaction*1000).toFixed(0)} ms · 覆盖 ${level.reach.toFixed(2)} m · 稳定 ${Math.round(level.accuracy*100)}%。`;
+  $('#difficulty-detail').textContent=level.boss?(selectedRival()?.id==='mysteriousMickey'?'终极 Boss · 神秘米老鼠。移动、反应与覆盖超过巅峰林丹。极限回球挑战。':'终极 Boss · 巅峰林致远：极限速度、覆盖、接杀与落点。林楠真人头模正面迎战；每万局仅留一次实力意外。'):`参考：${LEVEL_REFERENCES[level.tier]}。${LEVEL_DESCRIPTIONS[level.tier]}。移动 ${level.speed.toFixed(1)} m/s · 反应 ${(level.reaction*1000).toFixed(0)} ms · 覆盖 ${level.reach.toFixed(2)} m · 稳定 ${Math.round(level.accuracy*100)}%。`;
 }
 function rankTarget({player,next,rows}) {
   if(next)return `距${next.name}还差 ${next.points-player.points} 分`;
@@ -2685,6 +2701,42 @@ async function init() {
       };
       const panel=document.createElement('div');panel.id='test-panel';panel.style.cssText='position:fixed;left:20px;top:115px;z-index:50;background:#12382f;padding:12px;max-width:350px;font:12px sans-serif;border:1px solid #dcf49a';
       panel.innerHTML='<button id="run-play-test">运行长按 60 秒对打测试</button><button id="run-input-suite">验证左右球路与提前点击</button><button id="run-target-test">验证打点挑战</button><button id="run-v2-test">验证手动操作与比赛</button><button id="inspect-model">查看人物近景</button><button id="run-perf-test">测量 180 帧实际表现</button><button id="run-scene-test">检查当前场景坐标</button><pre id="test-result">等待测试</pre>';document.body.append(panel);
+      const mickeyBenchmark=document.createElement('button');mickeyBenchmark.id='run-mickey-benchmark';mickeyBenchmark.textContent='模拟米老鼠 200 场胜率';panel.prepend(mickeyBenchmark);
+      const linDanBenchmark=document.createElement('button');linDanBenchmark.id='run-lindan-benchmark';linDanBenchmark.textContent='模拟巅峰林丹 200 场';panel.prepend(linDanBenchmark);
+      const runBenchmark=(rivalId,seedOffset=0,matchCount=200)=>{
+        const saved={rival:$('#opponent-star').value,difficulty:$('#difficulty').value,points:$('#match-points').value,assist:$('#assist-toggle').checked,eagle:$('#eagle-auto').checked,currentOpponentId:state.currentOpponentId},careerBefore=career,results=[];
+        try{
+          $('#opponent-star').value=rivalId;$('#difficulty').value='legend';$('#match-points').value='11';$('#assist-toggle').checked=true;$('#eagle-auto').checked=false;setAssist(true);
+          for(let seed=seedOffset;seed<seedOffset+matchCount;seed++){
+            state.currentOpponentId=rivalId;rng=39019+seed*7919;startGame('match');state.sound=false;const driver={};let wasIncoming=false;
+            for(let n=0;n<43200&&!state.finished;n++){
+              const incoming=state.lastHitter==='opponent'&&state.phase==='rally';
+              if(incoming&&!wasIncoming){const kind=opponent.pos.z<-3.9?'drop':opponent.pos.z>-2.7?'push':'clear';setShot(kind);chooseLanding({x:opponent.pos.x>.1?-2.02:2.02,z:SHOT_DEPTHS[kind]});}
+              wasIncoming=incoming;playTestStroke(driver);fixedUpdate(1/120);
+            }
+            results.push({seed,finished:state.finished,score:[...state.score],hits:state.hits,seconds:+state.timer.toFixed(1),playerWon:state.finished&&state.score[0]>state.score[1]});
+          }
+        }finally{
+          $('#opponent-star').value=saved.rival;$('#difficulty').value=saved.difficulty;$('#match-points').value=saved.points;$('#assist-toggle').checked=saved.assist;$('#eagle-auto').checked=saved.eagle;state.currentOpponentId=saved.currentOpponentId;setAssist(saved.assist);career=careerBefore;updateCareerUI();updateCharacterPreview();updateDifficultyUI();
+        }
+        const wins=results.filter(result=>result.playerWon).length,averagePoints=results.reduce((sum,result)=>sum+result.score[0],0)/results.length;
+        const scoreCounts={};
+        for(const result of results.filter(item=>item.finished)){
+          const score=result.score.join(':');
+          scoreCounts[score]=(scoreCounts[score]||0)+1;
+        }
+        pauseGame();
+        return {rivalId,wins,outOf:results.length,finished:results.filter(item=>item.finished).length,averagePlayerPoints:+averagePoints.toFixed(2),scoreCounts,results};
+      };
+      window.__game.runBenchmark=runBenchmark;
+      mickeyBenchmark.onclick=()=>{
+        const {results,...summary}=runBenchmark('mysteriousMickey');
+        $('#test-result').textContent=JSON.stringify(summary,null,2);
+      };
+      linDanBenchmark.onclick=()=>{
+        const {results,...summary}=runBenchmark('linDan');
+        $('#test-result').textContent=JSON.stringify(summary,null,2);
+      };
       panel.style.zIndex = '45';
       const tacticsProof=document.createElement('button');tacticsProof.id='run-tactics-test';tacticsProof.textContent='验证战术球实飞、鼠标方向与辅助接管';panel.prepend(tacticsProof);
       tacticsProof.onclick=()=>{

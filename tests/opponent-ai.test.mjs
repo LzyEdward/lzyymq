@@ -1,10 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {OPPONENT_LEVELS,singlesServiceSide} from '../competition.mjs';
-import {peakLinDan,peakLinZhiyuan,opponentFacingPlayer,opponentFootwork,planOpponentStroke,recoveryBase,opponentReceiveMissChance,opponentStrokeExecution,opponentServeTarget,opponentServePlan,opponentDriveSpeed,defensiveIntercept,opponentWeaknessProfile,opponentWeaknessKey,opponentStance} from '../opponent-ai.mjs';
+import {effectiveOpponentLevel} from '../player-styles.mjs';
+import {peakLinDan,peakLinZhiyuan,peakMickey,opponentFacingPlayer,opponentFootwork,planOpponentStroke,recoveryBase,opponentReceiveMissChance,opponentStrokeExecution,opponentServeTarget,opponentServePlan,opponentDriveSpeed,defensiveIntercept,opponentWeaknessProfile,opponentWeaknessKey,opponentStance} from '../opponent-ai.mjs';
 import {advance,COURT,predict,solveShot} from '../physics.mjs';
 
 const level=key=>OPPONENT_LEVELS[key];
+
+test('Mysterious Mickey has stronger court coverage and technique than peak Lin Dan',()=>{
+ const mickey=peakMickey(level('legend'),'mysteriousMickey');
+ assert.equal(mickey.boss,true);assert.equal(mickey.mickeyBoss,true);assert.equal(mickey.tier,11);
+ const linDan=peakLinDan(effectiveOpponentLevel(level('legend'),'linDan08'),'linDan');
+ assert.ok(mickey.speed>linDan.speed&&mickey.acceleration>linDan.acceleration);
+ assert.ok(mickey.reaction<linDan.reaction&&mickey.reach>linDan.reach);
+ assert.ok(mickey.accuracy>linDan.accuracy&&mickey.netSkill>linDan.netSkill);
+ assert.equal(peakMickey(level('legend'),'linZhiyuan'),level('legend'));
+});
+
+test('Mickey permits a calibrated rare return error against an aggressive shot',()=>{
+ const mickey=peakMickey(level('legend'),'mysteriousMickey');
+ const chance=opponentReceiveMissChance({level:mickey,shot:'smash',position:{x:0,y:1.5,z:-3},distance:.5,reach:mickey.reach,energy:100});
+ assert.equal(chance,.11);
+});
 
 test('opponent short serves stay inside a readable central receive lane at every grade',()=>{
  for(const ai of Object.values(OPPONENT_LEVELS))for(let i=0;i<100;i++){

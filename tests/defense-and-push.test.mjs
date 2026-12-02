@@ -38,6 +38,8 @@ test('a high push travels flatter and quicker than a low rescue and reaches the 
 test('style and roster identities agree on ink, cloth and haircut',()=>{
  assert.equal(matchKit('linDan08').shirt,matchKit({id:'linDan',seed:1}).shirt);
  assert.equal(matchKit('leeChongWei').team,'MAS');
+ assert.equal(matchKit({id:'mysteriousMickey',seed:100}).lettering,'MICKEY');
+ assert.equal(matchKit({id:'mysteriousMickey',seed:100}).team,'DISNEY');
  const heads=['crop','crew','wave','part','sweep'].map(c=>hairCutOffset(c,.045,1.79,.09).join('/'));
  assert.equal(new Set(heads).size,5);
 });

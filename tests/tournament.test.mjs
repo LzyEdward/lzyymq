@@ -9,6 +9,13 @@ test('six events expose five playable rounds and a 32-player cross-era roster',(
   assert.ok(TOUR_EVENTS.every(item=>item.rounds.length===5&&item.draw.length===32));
 });
 
+test('the custom Mickey boss is selectable without changing tournament roster sizes',()=>{
+ assert.equal(TOUR_STARS.mysteriousMickey.name,'神秘米老鼠');
+ assert.equal(TOUR_STARS.mysteriousMickey.boss,true);
+ assert.ok(!EXHIBITION_ROSTER.includes('mysteriousMickey'));
+ assert.equal(TOUR_ROSTER.length,32);
+});
+
 test('each career save contains a complete 32-slot knockout bracket',()=>{
   const run=freshTour('china');
   assert.deepEqual(run.bracket.map(round=>round.length),[16,8,4,2,1]);

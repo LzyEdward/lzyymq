@@ -17,6 +17,7 @@ await cp(path.join(root,'athlete-real.mjs'),path.join(out,'athlete-real.mjs'));
 await cp(path.join(root,'grip-rig.mjs'),path.join(out,'grip-rig.mjs'));
 await cp(path.join(root,'school-uniform.mjs'),path.join(out,'school-uniform.mjs'));
 await cp(path.join(root,'portrait-head.mjs'),path.join(out,'portrait-head.mjs'));
+await cp(path.join(root,'mickey-model.mjs'),path.join(out,'mickey-model.mjs'));
 await cp(path.join(root,'court-shoe.mjs'),path.join(out,'court-shoe.mjs'));
 await cp(path.join(root,'garment-surfaces.mjs'),path.join(out,'garment-surfaces.mjs'));
 await cp(path.join(root,'court-net.mjs'),path.join(out,'court-net.mjs'));

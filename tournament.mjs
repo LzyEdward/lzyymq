@@ -61,6 +61,7 @@ export const TOUR_STARS = freeze({
   jiXinpeng: freeze({id:'jiXinpeng',name:'吉新鹏',latin:'Ji Xinpeng',country:'中国',era:'2000 奥运会',profile:'counter',style:'chenLong',kit:'chenLong',difficulty:'national',seed:55,signature:'拉吊调动，抓对手回位空当'}),
   liShifeng: freeze({id:'liShifeng',name:'李诗沣',latin:'Li Shifeng',country:'中国',era:'2023 全英公开赛',profile:'attack',style:'linDan08',kit:'linDan08',difficulty:'pro',seed:56,signature:'后场起跳下压，衔接下一拍'}),
   linZhiyuan: freeze({id:'linZhiyuan',name:'巅峰林致远',latin:'LIN ZHIYUAN',country:'中国',era:'终极挑战',profile:'attack',style:'linDan08',kit:'linZhiyuan',difficulty:'legend',seed:99,signature:'极限覆盖、落点压迫与林楠真人建模',boss:true}),
+  mysteriousMickey: freeze({id:'mysteriousMickey',name:'神秘米老鼠',latin:'MYSTERY MICKEY',country:'美国',era:'迪士尼经典角色',profile:'attack',style:'linDan08',kit:'mickey',difficulty:'legend',seed:100,signature:'全场抢点、连续压迫与彩色全身 3D 模型',boss:true}),
 });
 
 // Guest rivals enlarge exhibition matchmaking without changing the 32-slot event format.

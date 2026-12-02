@@ -16,6 +16,13 @@ export function peakLinZhiyuan(level,opponentId){
   anticipation:.9999,accuracy:.99999,attack:.9999,power:110,netSkill:.99999,stamina:1.85};
 }
 
+export function peakMickey(level,opponentId){
+ if(opponentId!=='mysteriousMickey')return level;
+ return {...level,name:'神秘米老鼠',boss:true,peak:true,tier:11,rating:5000,
+  mickeyBoss:true,speed:12.2,acceleration:65,reaction:.016,reach:2.72,
+  anticipation:.9999,accuracy:.9998,attack:.999,power:110,netSkill:.999,stamina:1.62};
+}
+
 export function opponentFacingPlayer(shotAngle,playerAngle,limit=.42){
  const offset=Math.atan2(Math.sin(shotAngle-playerAngle),Math.cos(shotAngle-playerAngle));
  return playerAngle+clamp(offset,-limit,limit);
@@ -35,7 +42,7 @@ const STYLE_WEAKNESS = Object.freeze({
 
 export function opponentWeaknessProfile({level,style='allround',profile='balanced'}={}){
  const tier=clamp(Number(level?.tier)||1,1,10);
- const base=level?.boss ? 0.009 : clamp(.52-(tier-1)*.038,.16,.52), factor=STYLE_WEAKNESS[style]||STYLE_WEAKNESS.allround;
+ const base=level?.mickeyBoss ? .58 : level?.boss ? 0.009 : clamp(.52-(tier-1)*.038,.16,.52), factor=STYLE_WEAKNESS[style]||STYLE_WEAKNESS.allround;
  const technique={backhand:1-(level?.accuracy??.7)*.26,rear:1-(level?.anticipation??.4)*.22,net:1-(level?.netSkill??.4)*.28,body:1-(level?.anticipation??.4)*.25,recovery:1-(level?.anticipation??.4)*.30};
  const styleRisk=profile==='attack'?{net:1.16,recovery:1.16,rear:.9}:profile==='defend'?{net:.86,rear:1.14,body:1.12}:{};
  return Object.fromEntries(Object.entries(factor).map(([key,mult])=>[key,clamp(base*mult*technique[key]*(styleRisk[key]||1),level?.boss ? 0.001 : 0.045,.58)]));
@@ -133,14 +140,15 @@ export function opponentReceiveMissChance({level,shot='clear',position,distance,
  // The pressure is bounded so low contact or a poor line never becomes a free point.
  const attack=clamp(Number(attackPressure)||0,0,1);
  chance+=attack*(.042+.18*clamp(level.reaction/.56,0,1))*(.72+clamp(incomingSpeed/80,0,1)*.28);
- return clamp(chance*(level.boss ? 0.008 : level.peak ? 0.47 : 1),0,.72);
+ if(level.mickeyBoss)chance=Math.max(chance,.11);
+ return clamp(chance*(level.mickeyBoss ? 1 : level.boss ? 0.008 : level.peak ? 0.47 : 1),0,.72);
 }
 
 // Low grades can mishit under pressure and fall short on clears more often.
 export function opponentStrokeExecution({level,type,target,quality=1,energy=100,pressure=0,height=1.5,random=Math.random}){
  const fatigue=1-clamp(energy/100,0,1);
  const netShot=['drop','slicedrop','net','netcross','lift'].includes(type);
- const faultChance=clamp((1-level.accuracy)*.17+(1-quality)*.08+fatigue*.07+(netShot?(1-level.netSkill)*.045:0),0,.24)*(level.boss ? 0.004 : level.peak ? 0.42 : 1);
+ const faultChance=clamp((1-level.accuracy)*.17+(1-quality)*.08+fatigue*.07+(netShot?(1-level.netSkill)*.045:0),0,.24)*(level.mickeyBoss ? .85 : level.boss ? 0.004 : level.peak ? 0.42 : 1);
  if(random()<faultChance){
   const fault=random()<.55?'net':'out';
   return {target:{...target,x:fault==='out'?Math.sign(target.x||1)*3.35:target.x},fault};
