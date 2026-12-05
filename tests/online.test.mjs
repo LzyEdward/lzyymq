@@ -6,36 +6,118 @@ import {WebSocket} from 'ws';
 import {OnlineMatch, courtView, readMovement, readStroke} from '../online-match.mjs';
 import {attachOnlineRooms} from '../online-server.mjs';
 
-test('either seat can serve to the correct box and keep the local view facing the net', () => {
+test('both seats start diagonally and both views agree on odd/even serve direction and landing', () => {
   for (const seat of [0, 1]) {
-    for (const high of [false, true]) {
-      const match = new OnlineMatch(seat);
-      assert.ok(courtView(match.ball.pos, seat).z > 0);
-      match.swing(1 - seat, readStroke({}));
-      assert.equal(match.phase, 'serve');
-      match.swing(seat, readStroke({high}));
-      for (let tick = 0; tick < 500 && match.phase === 'rally'; tick++) match.step();
-      assert.equal(match.result.reason, '落地');
-      assert.equal(match.score[seat], 1);
-      assert.ok(courtView(match.result.landing, seat).z < -1.95);
+    for (const score of [0, 1]) {
+      for (const high of [false, true]) {
+        for (const aim of [-1, 0, 1]) {
+          const match = new OnlineMatch(seat);
+          match.score[seat] = score;
+          match.score[1 - seat] = 1 - score;
+          match.prepareServe();
+          const lane = score === 0 ? 1 : -1;
+          const server = match.players[seat], receiver = match.players[1 - seat];
+          assert.deepEqual(match.snapshot().service, {lane, ready: true});
+          assert.equal(Math.sign(server.pos.x), lane);
+          assert.equal(Math.sign(receiver.pos.x), lane);
+          assert.ok(courtView(receiver.pos, 1).x * lane < 0);
+          assert.ok(courtView(match.ball.pos, seat).z > 0);
+          const stances = match.players.map(p => ({...p.pos}));
+          match.swing(1 - seat, readStroke({}));
+          assert.equal(match.phase, 'serve');
+          match.swing(seat, readStroke({high, aim}));
+          assert.equal(match.phase, 'rally');
+          assert.deepEqual(match.players.map(p => p.pos), stances);
+          const contact = courtView(server.contact, seat);
+          const launch = courtView(match.ball.vel, seat);
+          assert.ok(contact.x * lane > 0 && contact.z > 1.98);
+          assert.ok(launch.x * lane < 0 && launch.z < 0);
+          for (let tick = 0; tick < 500 && match.phase === 'rally'; tick++) match.step();
+          assert.equal(match.result.reason, '落地');
+          assert.equal(match.score[seat], score + 1);
+          const landing = courtView(match.result.landing, seat);
+          const received = courtView(match.result.landing, 1 - seat);
+          assert.ok(landing.z < -1.98 && landing.x * lane < 0);
+          assert.ok(received.z > 1.98 && Math.sign(received.x) === Math.sign(receiver.pos.x));
+          assert.ok(high ? received.z > 5 : received.z < 3);
+        }
+      }
     }
   }
 });
 
+test('both players can move freely before a serve and an illegal serve never teleports either player', () => {
+  for (const seat of [0, 1]) {
+    const match = new OnlineMatch(seat);
+    for (const player of match.players) player.move = readMovement({x: -1, z: -1});
+    for (let tick = 0; tick < 95; tick++) match.step();
+    assert.ok(match.players.every(p => p.pos.x < -1 && p.pos.z < 2));
+    assert.deepEqual(match.snapshot().service, {lane: 1, ready: false});
+    const displaced = match.players.map(p => ({...p.pos}));
+    match.swing(seat, readStroke({}));
+    assert.equal(match.phase, 'serve');
+    assert.deepEqual(match.players.map(p => p.pos), displaced);
+
+    const server = match.players[seat];
+    for (const pos of [{x: 1, z: 1.7}, {x: 3.2, z: 3.1}, {x: 1, z: 7.1}, {x: 0, z: 3.1}]) {
+      server.pos = {...pos, y: 0};
+      match.swing(seat, readStroke({}));
+      assert.equal(match.phase, 'serve');
+      assert.deepEqual(server.pos, {...pos, y: 0});
+    }
+
+    server.move = readMovement({x: 1, z: 1});
+    for (let tick = 0; tick < 240 && !match.serviceReady(); tick++) match.step();
+    assert.ok(match.snapshot().service.ready);
+    const from = {...server.pos};
+    match.swing(seat, readStroke({}));
+    assert.equal(match.phase, 'rally');
+    assert.deepEqual(server.pos, from);
+  }
+});
+
 test('the server receives a real rally and plays a complete 11-point game', () => {
+  for (const seat of [0, 1]) {
+    for (const score of [0, 1]) {
+      for (const high of [false, true]) {
+        const match = new OnlineMatch(seat);
+        match.score[seat] = score;
+        match.prepareServe();
+        const receiver = 1 - seat;
+        match.players[receiver].move = readMovement({assist: true});
+        match.swing(seat, readStroke({high}));
+        match.swing(receiver, readStroke({kind: 'lift'}));
+        for (let tick = 0; tick < 480 && match.phase === 'rally' && match.rally === 1; tick++) match.step();
+        assert.equal(match.rally, 2);
+        assert.equal(match.hitter, receiver);
+        assert.ok(courtView(match.ball.vel, receiver).z < 0);
+      }
+    }
+  }
+
   const match = new OnlineMatch();
-  match.players[1].move = readMovement({assist: true});
-  match.swing(0, readStroke({}));
-  match.swing(1, readStroke({kind: 'lift'}));
-  for (let tick = 0; tick < 150 && match.rally < 2; tick++) match.step();
-  assert.equal(match.rally, 2);
-  assert.equal(match.hitter, 1);
   for (let tick = 0; tick < 12_000 && match.phase !== 'finished'; tick++) {
     if (match.phase === 'serve') match.swing(match.server, readStroke({}));
     match.step();
   }
   assert.equal(match.phase, 'finished');
-  assert.equal(Math.max(...match.score), 11);
+  assert.deepEqual(match.score, [11, 0]);
+});
+
+test('both seats use the same player-relative movement and jump trajectory', () => {
+  const match = new OnlineMatch();
+  match.phase = 'rally'; match.hitter = 0;
+  for (const player of match.players) {
+    player.pos = {x: 0, y: 0, z: 4};
+    player.move = readMovement({x: 0, z: -1});
+  }
+  for (let tick = 0; tick < 5; tick++) match.step();
+  assert.ok(match.players[0].pos.z < 4 && match.players[1].pos.z < 4);
+  assert.ok(Math.abs(match.players[0].pos.z - match.players[1].pos.z) < .001);
+  for (const player of match.players) { player.jumpMotion.reset(); player.jump = 0; }
+  match.jump(0); match.jump(1); match.step();
+  assert.ok(match.players[0].jump > 0);
+  assert.equal(match.players[0].jump, match.players[1].jump);
 });
 
 test('two WebSocket clients share room, serve, score, and resume their original seats', async t => {

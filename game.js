@@ -52,6 +52,7 @@ const PLAYER_NAME='林楠';
 const testing = params.get('test') === '1';
 let onlineLobby, onlineFrame, onlineSeat = 0, onlineConnected = false, onlineInputAt = 0, onlineArrival = 0;
 let onlineStatus = '';
+let onlineBurstUntil = 0;
 const safeBoot = params.get('safe') === '1';
 const boot = detail => window.dispatchEvent(new CustomEvent('court-boot',{detail}));
 const coarse = matchMedia('(pointer:coarse)').matches;
@@ -255,8 +256,9 @@ function createHall() {
     p.receiveShadow = true;
   };
   [-3.05, -2.59, 2.59, 3.05].forEach(x => lineAt(x, -6.7, x, 6.7));
-  [-6.7, -5.94, -1.98, 1.98, 5.94, 6.7].forEach(z => lineAt(-3.05, z, 3.05, z));
-  lineAt(0, -6.7, 0, -1.98); lineAt(0, 1.98, 0, 6.7);
+  const serviceLine = COURT.shortServiceLine;
+  [-6.7, -5.94, -serviceLine, serviceLine, 5.94, 6.7].forEach(z => lineAt(-3.05, z, 3.05, z));
+  lineAt(0, -6.7, 0, -serviceLine); lineAt(0, serviceLine, 0, 6.7);
   const wall = material('#535561'), lower = material('#51585b'), black = material('#252833'), steel = material('#7b8291', .4, .6);
   wall.map=architecture.wall;wall.roughness=.95;lower.map=architecture.wall;lower.roughness=.91;
   box(ARENA.width, ARENA.wallHeight, .3, wall, 0, ARENA.wallHeight/2, -ARENA.halfLength); box(ARENA.width, ARENA.wallHeight, .3, wall, 0, ARENA.wallHeight/2, ARENA.halfLength);
@@ -1081,7 +1083,14 @@ function updateTrainingResult() {
 }
 
 function lunge() {
-  if (state.screen !== 'play' || state.mode==='online') return;
+  if (state.screen !== 'play') return;
+  if(state.mode==='online'){
+    if(!onlineConnected||state.stamina<14)return;
+    onlineBurstUntil=state.timer+.7;
+    state.stamina-=14;
+    feedback('突进救球','Shift 冲刺速度 · 突进持续 0.7 秒');
+    return;
+  }
   const move=movementVector({
     left:keys.has('KeyA')||keys.has('ArrowLeft'),right:keys.has('KeyD')||keys.has('ArrowRight'),
     forward:keys.has('KeyW')||keys.has('ArrowUp'),back:keys.has('KeyS')||keys.has('ArrowDown'),
@@ -2127,11 +2136,15 @@ function updateHud() {
   serveSwitch.hidden=!(coarse&&state.phase==='serve'&&state.screen==='play'&&!training&&!state.tutorial&&state.mode!=='targets');
   if(state.phase==='serving')$('#serve-copy').textContent='轻抛后向前送拍 · 发球中';
   else if(state.phase==='serve'){
-    const court=state.mode==='match'&&!training&&!state.tutorial?(singlesServiceSide('player',state.score)>0?'右区 · ':'左区 · '):'';
+    const service=state.mode==='online'?onlineFrame?.service:null;
+    const lane=service?.lane??(state.mode==='match'&&!training&&!state.tutorial?singlesServiceSide('player',state.score):0);
+    const court=lane>0?'右发球区 · ':lane<0?'左发球区 · ':'';
     const high=state.serveStyle==='high';
     const switchLabel=high?'改发低手':'改发高远';
     if(!serveSwitch.hidden)serveSwitch.textContent=switchLabel;
-    $('#serve-copy').textContent=state.mode==='targets'?'开始喂球':court+(high?'高远发球':'低手发球')+(coarse?'':' · G '+switchLabel);
+    $('#serve-copy').textContent=state.mode==='targets'?'开始喂球':service?.ready===false
+      ? `请走回${lane>0?'右':'左'}发球区 · 站在前发球线后`
+      : court+(high?'高远发球':'低手发球')+(coarse?'':' · G '+switchLabel);
   }
   const trainingHud = $('#training-hud');
   trainingHud.classList.toggle('hidden', !training || state.screen !== 'play');
@@ -2154,7 +2167,10 @@ function updateHud() {
     if(state.mode==='match')$('#score-status').textContent=`${state.format.name} · ${state.server==='player'?'我方':'对方'}发球`;
     if(state.mode==='online'){
       $('#score-status').textContent=!onlineConnected?onlineStatus:state.finished?'比赛结束':`11 分制 · ${state.server==='player'?'我方':'对方'}发球`;
-      if(state.phase==='opponentServe')$('#serve-copy').textContent='等待对方发球';
+      if(state.phase==='opponentServe'){
+        const lane=onlineFrame?.service?.lane;
+        $('#serve-copy').textContent=lane?`${lane>0?'右区':'左区'}接发 · 等待对方发球`:'等待对方发球';
+      }
     }
   }
   const next=gradeContact({position:ball.pos,player:player.pos,kind:state.shot==='auto'?autoShot():state.shot,speed:player.speed,stamina:state.stamina,jump:state.jump});
@@ -2427,6 +2443,10 @@ function setFocus(value){state.focus=Boolean(value);document.body.classList.togg
 function onlineHit(kind){
   if(!onlineConnected||onlineLobby.dialog.open||state.finished||!['serve','rally'].includes(state.phase))return;
   if(state.phase==='rally'&&state.lastHitter==='player')return;
+  if(state.phase==='serve'&&onlineFrame?.service?.ready===false){
+    const lane=onlineFrame.service.lane>0?'右':'左';
+    feedback(`请走回${lane}发球区`,'站在前发球线后，再按发球键');
+  }
   initAudio();
   onlineLobby.hit({kind,aim:state.aim,high:state.serveStyle==='high',
     target:state.manualLanding||state.directionMode!=='natural'?selectedLanding(kind):null});
@@ -2443,6 +2463,7 @@ function receiveOnlineFrame(next,room,newRound){
     $('#game-mode').textContent='好友联机';
     $('#opponent-score-name').textContent='对手';
     onlineInputAt=0;
+    onlineBurstUntil=0;
     ball.spin=0;
   }
   const seat=onlineSeat, mine=next.players[seat], rival=next.players[1-seat];
@@ -2453,7 +2474,7 @@ function receiveOnlineFrame(next,room,newRound){
   state.rally=next.rally;
   state.score=[next.score[seat],next.score[1-seat]];
   state.finished=next.phase==='finished';
-  state.stamina=100;
+  state.stamina=mine.energy;
   state.jump=mine.jump;
   opponent.onlineJump=rival.jump;
   state.swing=mine.swing;
@@ -2467,11 +2488,15 @@ function receiveOnlineFrame(next,room,newRound){
   ball.active=next.phase==='rally';
   ball.vel.copy(courtView(next.ball.vel,seat));
 
-  const serveReset=next.phase==='serve'&&oldPhase!==state.phase;
+  const serveReset=next.phase==='serve'&&before?.phase!=='serve';
   const strokeChanged=newRound||before?.stroke!==next.stroke;
   if(newRound||serveReset){
     player.pos.copy(mine.pos);
     opponent.pos.copy(courtView(rival.pos,1));
+    for(const entity of [player,opponent]){
+      entity.previous.copy(entity.pos);
+      entity.renderPos.copy(entity.pos);
+    }
     playerAvatar?.resetFeet();
     bot.resetFeet();
   }
@@ -2486,7 +2511,8 @@ function receiveOnlineFrame(next,room,newRound){
     hitSound(hitter.kind,next.hitter!==seat);
     recordSpeed();
   }
-  if(newRound||oldPhase!==state.phase||before?.result?.winner!==next.result?.winner){
+  if(newRound||oldPhase!==state.phase||before?.result?.winner!==next.result?.winner
+    ||before?.service?.ready!==next.service?.ready){
     $('#serve-hint').classList.toggle('hidden',next.phase!=='serve');
     $('#point-toast').classList.toggle('hidden',!next.result||state.finished);
     if(next.result&&!state.finished){
@@ -2509,8 +2535,14 @@ function stepOnlineView(dt){
       forward:keys.has('KeyW')||keys.has('ArrowUp'),back:keys.has('KeyS')||keys.has('ArrowDown'),
       axisX:touchMove.x+(pad?.axes?.[0]||0),axisY:-touchMove.y-(pad?.axes?.[1]||0),
     }):{x:0,z:0,magnitude:0};
-    onlineLobby.move({x:move.x*move.magnitude,z:-move.z*move.magnitude,assist:active&&state.assists,
-      sprint:active&&(keys.has('ShiftLeft')||keys.has('ShiftRight'))});
+    onlineLobby.move({
+      x:move.x*move.magnitude,z:-move.z*move.magnitude,
+      assist:active&&state.assists,
+      sprint:active&&(keys.has('ShiftLeft')||keys.has('ShiftRight')||state.timer<onlineBurstUntil),
+      sprintAssist:active&&state.sprintAssist,
+      stats:state.playerStats,
+      racketStyle:state.racketStyle,
+    });
     onlineInputAt=now+30;
   }
   const mine=onlineFrame.players[onlineSeat], rival=onlineFrame.players[1-onlineSeat];

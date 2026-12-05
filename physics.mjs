@@ -1,5 +1,5 @@
 // Metres, seconds. Feather drag is proportional to velocity squared.
-export const COURT = Object.freeze({ halfWidth: 2.59, halfLength: 6.7, netHeight: 1.524, drag: 0.135, gravity: 9.81 });
+export const COURT = Object.freeze({ halfWidth: 2.59, halfLength: 6.7, shortServiceLine: 1.98, netHeight: 1.524, drag: 0.135, gravity: 9.81 });
 export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 export const damp = (a, b, lambda, dt) => a + (b - a) * (1 - Math.exp(-lambda * dt));
 // Court lines are 40 mm wide; the cork, not the feather skirt, touches first.
