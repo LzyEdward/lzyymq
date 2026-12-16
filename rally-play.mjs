@@ -1,22 +1,25 @@
 // Shared by the 120 Hz local simulation and both receiver-relative LAN seats.
 // Coordinates always have the receiver at positive z, looking toward the net.
-import {clamp, advance, solveShot} from './physics.mjs';
-import {reachableContact, netKillOpportunity, crossesStrings, receiveIntercept, receivingTarget, strokeTiming} from './controls.mjs';
+import {clamp, netHeightAt, solveShot} from './physics.mjs';
+import {reachableContact, approachingKill, crossesStrings, receiveIntercept, receivingTarget, strokeTiming} from './controls.mjs';
 import {smartStroke, strokeOutcome, racketPowerBoost, techniqueTarget} from './gameplay.mjs';
 import {directionalTarget} from './tactics.mjs';
 
 export function receivePlan(position,velocity,feet,stats,kind,rally,pace=1) {
-  const pounce = rally>1 && ['auto','smash'].includes(kind);
-  const high = pounce || ['smash','slicesmash','drop','slicedrop','clear'].includes(kind);
+  const pounce = ['auto','smash','netkill'].includes(kind);
+  const high = (rally>1&&pounce) || kind==='netkill'|| ['smash','slicesmash','drop','slicedrop','clear'].includes(kind);
   return receiveIntercept(position,velocity,feet,pace,7.55*stats.speed*stats.defense,high?2.78:kind==='drive'?1.96:kind==='net'?1.52:1.78,pounce);
 }
 
-export function chooseReturn({position,velocity,player,speed,jump,stamina,assisted,kind,rally,aim,pace=1}) {
-  if (rally>1 && (kind==='auto'||kind==='smash') && position.z<2.2 && position.y>1.5) {
-    const p={...position},v={...velocity};
-    const ticks=contactTicks('netkill',false);
-    for(let i=0;i<ticks;i++)advance(p,v,pace/120);
-    if(netKillOpportunity(p,player,jump)&&(!aim||aim.z>-3.4))return 'netkill';
+export function chooseReturn({position,velocity,player,playerVelocity,speed,jump,stamina,assisted,kind,aim,pace=1}) {
+  const attack=kind==='netkill'||kind==='smash'||(kind==='auto'&&(!aim||aim.z>-3.4));
+  if(attack&&approachingKill({position,velocity,player,playerVelocity,jump,assisted,pace}))return 'netkill';
+  if(kind==='netkill'){
+    // Stay armed on the way across. If the cork has already dropped, salvage
+    // the rally with a brush or push rather than hitting down into the tape.
+    if(position.z<.05||position.y>2.68+(jump||0)&&position.z<2.12)return 'netkill';
+    if(position.z<=2.12&&position.y<1.56)return 'net';
+    return position.y>2.35?'smash':'push';
   }
   if(kind!=='auto')return kind;
   if (aim) {
@@ -100,6 +103,17 @@ export function playReturn({position,player,kind,target,speed,jump,stamina,assis
   if(kind==='drive')shot.speedMps=clamp((15+19*clamp((position.y-1.12)/.84,0,1))*(.75+.25*shot.quality)*(.98+timing*.09),12,37);
   if(kind==='push')shot.speedMps=(12+15*clamp((position.y-1.23)/.85,0,1))*(.77+.23*shot.quality);
   if(kind==='slicesmash')shot.speedMps*=.92;
+  if(kind==='netkill'&&!shot.fault){
+    // Keep the requested lateral lane. A very short mouse target would make
+    // the flight solver turn a kill into a slow lob to clear the net.
+    const tape=netHeightAt(Math.max(Math.abs(position.x),Math.abs(shot.target.x)))+.075;
+    const depth=position.z*tape/Math.max(.1,position.y-tape);
+    shot.target.z=Math.min(shot.target.z,-clamp(depth+.15,1.15,6.36));
+    // The solver takes horizontal speed. Project the intended racket pace
+    // onto the floor so steep finishes don't gain extra launch speed.
+    const run=Math.hypot(position.x-shot.target.x,position.z-shot.target.z);
+    shot.speedMps*=run/Math.hypot(position.y,run);
+  }
   // A clean high clear can be punched flatter. Under pressure the larger
   // vertical component buys time to recover behind the incoming reply.
   const punch=kind==='clear'&&position.y>=2.32&&shot.quality>.82&&timing>.52;

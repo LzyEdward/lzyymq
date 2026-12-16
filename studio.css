@@ -60,7 +60,7 @@ body:has(#showroom:not(.hidden)) :is(#masthead,#vignette,.grain){display:none!im
  #showroom .cosmetic-option b{font-size:10px}#showroom .cosmetic-option small{font-size:8px}
  #showroom .cosmetic-icon{width:25px;font-size:17px}
  #showroom .showroom-actions{left:50%;right:auto;bottom:calc(min(24dvh,187px) + 2.4%);padding:4px;gap:1px}
- #showroom .showroom-actions button{padding:8px clamp(7px,2.55vw,16px)}
+ #showroom .showroom-actions button{padding:8px clamp(4px,1.9vw,16px)}
  #showroom .showroom-actions::before{display:none}
 }
 @media(max-height:635px){

@@ -12,7 +12,8 @@ import { COURT, netCollision, advance, solveShot, predict, winnerOnLanding, land
 import { TRAINING_NAMES, TRAINING_REPS, trainingRep, gradeTrainingRep } from './training.mjs';
 import { matchFormat, matchPointValue, STROKE_MASTERY, readMastery, recordMastery, careerChapters } from './play-challenges.mjs';
 import { FlightRecorder, EagleEyeReview } from './eagle-eye.mjs';
-import { HitIntent, canContact, defensiveReach, crossesStrings, receivingTarget, pursuitSprint, swingWindow, strokeTiming } from './controls.mjs';
+import {courtGait} from './footwork.mjs';
+import { HitIntent, canContact, netAttackZone, defensiveReach, crossesStrings, receivingTarget, pursuitSprint, swingWindow, strokeTiming } from './controls.mjs';
 import { COURT_JUMP, JumpMotion, MovementOwnership, keyCommand, pointerCommand } from './interaction.mjs';
 import { freeLook, landingFromMap, moveLanding, normalizeLanding, landingName, LANDING_PRESETS } from './aiming.mjs';
 import { createAthlete } from './athlete.mjs';
@@ -724,11 +725,11 @@ function updateCourtScore() {
 }
 const SHOT_NAMES={auto:'智能回球',clear:'高远球',drop:'吊球',smash:'杀球',drive:'平抽球',lift:'挑球',net:'网前搓球',push:'推后场',netcross:'勾对角',netkill:'扑球',slicesmash:'劈杀斜线',slicedrop:'劈吊对角'};
 function showShotCue(type){
-  const input=({drive:'1 / I',lift:'U',auto:'左键 / J',clear:'2',drop:'3 / E',smash:'右键 / 4 / L',net:'5',push:'6',netcross:'7',slicesmash:'8',slicedrop:'9'})[type]||'左键';
-  const intent={auto:'寻找空当',drive:'追身',clear:'压底角',drop:'直线',net:'贴网',netcross:'变线',push:'推空当',slicesmash:'斜线下压',slicedrop:'斜线放短',smash:'高点下压',lift:'挑底线'};
+  const input=({drive:'1 / I',lift:'U',auto:'左键 / J',clear:'2',drop:'3 / E',smash:'右键 / 4 / L',net:'5',push:'6',netcross:'7',slicesmash:'8',slicedrop:'9',netkill:'0'})[type]||'左键';
+  const intent={auto:'寻找空当',drive:'追身',clear:'压底角',drop:'直线',net:'贴网',netcross:'变线',push:'推空当',slicesmash:'斜线下压',slicedrop:'斜线放短',smash:'高点下压',netkill:'上网抢高点',lift:'挑底线'};
   const direction=usesManualLanding(type)?'手动落点':state.directionMode==='natural'?intent[type]:({straight:'直线',cross:'斜线'})[state.directionMode];
   $('#shot-cue').textContent=`${SHOT_NAMES[type]||SHOT_NAMES.auto} · ${direction} · ${landingName(selectedLanding(type))} · ${input}`;
-  state.shotCueUntil=state.timer+.68;$('#shot-cue').classList.add('visible');
+  state.shotCueUntil=state.timer+.68;$('#shot-cue').classList.toggle('visible',!training);
 }
 function setShot(type) {
   state.shot = type;
@@ -921,6 +922,7 @@ function startGame(mode = 'match', preserveSettings = false) {
   initAudio(); state.mode = mode;
   training = mode === 'training' ? { mode: trainingMode, completed: [], best: trainingBest(trainingMode), newBest: false } : null;
   $('#training-lift').hidden=training?.mode!=='defense';
+  $('#training-pounce').hidden=training?.mode!=='pounce';
   standReaction=null;stopStandCheer();
   if(mode==='match'&&state.sound)standAudio?.warm();
   state.receiveStarted = -10;
@@ -951,7 +953,7 @@ function startGame(mode = 'match', preserveSettings = false) {
   hitIntent.clear(); gamepadHitHeld=gamepadHit(connectedGamepad()); pointerDown = false; state.manualLookUntil=0; accumulator = 0; setAssist(state.assists);
   opponent.returns = 0; opponent.energy = 100; opponent.pos.set(-.4, 0, -4.5); opponent.vel.set(0, 0, 0);
   opponent.history=[];opponent.readRally=-1;opponent.readTarget=null;opponent.netLunge=0;opponent.netHold=0;opponent.lastContact=null;opponent.lastTarget=null;opponent.action='';opponent.actionAt=-10;opponent.movementMode='ready';opponent.actionCounts={};opponent.movementCounts={};opponent.weaknesses=opponentWeaknessProfile({level:currentOpponentLevel(),style:state.opponentStyle,profile:state.profile});opponent.exposure={};opponent.adaptation={};opponent.lastWeakness='';ball.spin=0;state.lastPlacement=null;
-  player.pos.set(.45, 0, 4.45); player.vel.set(0, 0, 0);player.renderPos.copy(player.pos);player.previous.copy(player.pos);playerAvatar?.resetFeet();state.firstView=null;state.thirdLift=0;state.avatarFade=0; keys.clear();
+  player.pos.set(.45, 0, 4.45); player.vel.set(0, 0, 0);player.renderPos.copy(player.pos);player.previous.copy(player.pos);player.step=0;playerAvatar?.resetFeet();state.firstView=null;state.thirdLift=0;state.avatarFade=0; keys.clear();
   $('#menu').classList.add('hidden'); $('#pause-overlay').classList.add('hidden'); $('#help-overlay').classList.add('hidden'); $('#hud').classList.remove('hidden'); document.body.classList.add('playing');
   const modeNames = { match: '单打比赛', practice: '自由对打', targets: '打点挑战', training: '专项训练' };
   $('#game-mode').textContent = mode==='match'&&!state.format.ranked ? state.format.name : modeNames[mode] || modeNames.match;
@@ -990,7 +992,7 @@ function prepareServe() {
     const side=singlesServiceSide(state.server,state.score);
     const nearServes=state.server==='player';
     player.pos.set(nearServes?side*.7:-side*.7,0,nearServes?4.1:4.15);
-    player.vel.set(0,0,0);player.speed=0;playerAvatar?.resetFeet();
+    player.vel.set(0,0,0);player.speed=0;player.step=0;playerAvatar?.resetFeet();
     const far=nearServes?opponentReceiveBase({serverX:player.pos.x,high:state.serveStyle==='high'}):{x:side*.7,z:-3.65};
     opponent.pos.set(far.x,0,far.z);opponent.vel.set(0,0,0);
   }else if(state.mode!=='targets'&&(state.server==='player'||state.mode==='practice')){
@@ -1037,7 +1039,7 @@ function prepareTrainingRep() {
   player.vel.set(0, 0, 0);
   player.dashVX = player.dashVZ = 0;
   player.speed = 0;
-  playerAvatar?.resetFeet();
+  player.step=0;playerAvatar?.resetFeet();
   opponent.pos.set(rep.origin.x, 0, rep.origin.z - .60);
   opponent.vel.set(0, 0, 0);
   opponent.swing = 0;
@@ -1210,7 +1212,7 @@ function recordSpeed() {
 function autoShot() {
   if (state.mode === 'targets' && state.target) return state.target.z > -3 ? 'drop' : 'clear';
   const target=hitIntent.armed(state.timer)&&hitIntent.pointed|| (state.manualLanding?selectedLanding():null);
-  return chooseReturn({position:ball.pos,velocity:ball.vel,player:player.pos,speed:player.speed,
+  return chooseReturn({position:ball.pos,velocity:ball.vel,player:player.pos,playerVelocity:player.vel,speed:player.speed,
     jump:state.jump,stamina:state.stamina,assisted:state.assists,kind:'auto',rally:state.rally,
     aim:target,pace:ballTimeScale()});
 }
@@ -1224,7 +1226,7 @@ function beginSwing(override,source=null) {
   if (!hitIntent.press(state.timer, override || null,source)) return;
   hitIntent.pointed=pointed;
   if(state.phase==='rally'&&state.prediction&&state.prediction.plan!==(override||state.shot))planFootwork(override||state.shot);
-  if((override==='smash'||override==='slicesmash')&&state.swing>0&&!state.swingContact&&!state.swingMissed&&
+  if((override==='smash'||override==='slicesmash'||override==='netkill')&&state.swing>0&&!state.swingContact&&!state.swingMissed&&
      state.swingRequestedKind!==override&&state.swingKind!==override)state.swing=0;
   if (state.phase === 'serve') serve();
 }
@@ -1288,7 +1290,7 @@ function contactReady(preparing = false) {
 function selectedSwingKind(request){
  const kind=request||state.shot;
  if(kind==='auto')return autoShot();
- return chooseReturn({position:ball.pos,velocity:ball.vel,player:player.pos,kind,jump:state.jump,
+ return chooseReturn({position:ball.pos,velocity:ball.vel,player:player.pos,playerVelocity:player.vel,kind,jump:state.jump,assisted:state.assists||dash.remaining>0,
    rally:state.rally,aim:hitIntent.pointed,pace:ballTimeScale()});
 }
 function playerSwingWindow(kind,age,contactDelay){
@@ -1354,7 +1356,7 @@ function tryPlayerHit() {
   state.hitstop = 0; state.stamina = Math.max(0, state.stamina - cost);
   const names = { clear: '高远球', drive: '平抽快打', drop: '网前轻吊', smash: '强力杀球', lift: '反手挑球', net:'搓球控网', push:'推压后场', netkill:'网前扑杀',netcross:'网前勾对角',slicesmash:'劈杀大斜线',slicedrop:'劈吊对角' };
   const ratings = { perfect: '甜点击球', clean: '扎实回球', scramble: '救险回球' };
-  const strike=shot.fault?'击球失误':attacking&&state.jump>.15?'跳杀':shot.heavy?'高点重杀':ratings[shot.rating];
+  const strike=shot.fault?'击球失误':state.swingRequestedKind==='netkill'&&type!=='netkill'?'错过扑点，改打':attacking&&state.jump>.15?'跳杀':shot.heavy?'高点重杀':ratings[shot.rating];
   const reason=attacking&&!shot.heavy&&shot.reason==='高点击球 · 重杀机会'?'短落点限制出球速度':shot.reason;
   feedback(`${strike} · ${names[type]}`, `${recordSpeed()} KM/H · ${reason}`); hitSound(type); refreshPrediction();
   if(state.tutorial&&state.tutorialStage===2)setLessonStage(3);
@@ -1379,7 +1381,7 @@ function opponentHit() {
   if(shot){
     shot.quality=Math.max(.2,shot.quality-pressure*(1-level.anticipation*.68)*.24);
     const execution=opponentStrokeExecution({level,type,target:shot.target,quality:shot.quality,energy:opponent.energy,pressure,height:ball.pos.y,random});
-    shot.target=execution.target;shot.fault=shot.fault||execution.fault;shot.up=plan.up??execution.up;
+    shot.target=execution.target;shot.fault=shot.fault||execution.fault;shot.up=plan.up??execution.up;shot.late=execution.late;
     const precision=clamp((level.tier-5)/5,0,1)*level.accuracy;
     const spread=(.035+(1-level.accuracy)*.95)*(1+(1-opponent.energy/100)*.85)+(1-shot.quality)*(.35-.20*precision);
     shot.target.x+=normalRandom()*spread;shot.target.z+=normalRandom()*spread;
@@ -1389,7 +1391,7 @@ function opponentHit() {
       shot.target.z=clamp(shot.target.z,.8,COURT.halfLength-margin);
     }
   }
-  ball.vel.copy(solveShot(ball.pos,shot?.target||plan.target,type,{up:shot?.up,speed:['smash','slicesmash'].includes(type)?(level.power*(type==='slicesmash'?.73:1)+(shot?.heavy?8:0))*(plan.pace??1):type==='netkill'?level.power*.65:type==='drive'&&!training?opponentDriveSpeed(level,ball.pos.y,pressure):type==='push'&&level.peak&&ball.pos.y>1.35?32:null,touch:.6+level.netSkill,quality:shot?.quality??1,step:ballTimeScale('opponent')/120}));
+  ball.vel.copy(solveShot(ball.pos,shot?.target||plan.target,type,{up:shot?.up,speed:['smash','slicesmash'].includes(type)?(level.power*(type==='slicesmash'?.73:1)+(shot?.heavy?8:0))*(plan.pace??1):type==='netkill'?level.power*.65:type==='drive'&&!training?opponentDriveSpeed(level,ball.pos.y,pressure):type==='push'&&level.peak&&ball.pos.y>1.35?32:null,touch:.6+level.netSkill,late:shot?.late,quality:shot?.quality??1,step:ballTimeScale('opponent')/120}));
   // Do not rescale a solved trajectory: it changes the called landing and net clearance.
   if(shot?.fault==='net')ball.vel.y-=5.8;
   reactToReturn(shot?.fault,type,chased>2.3&&pressure>.28,pressure,opponent.pos);
@@ -1498,6 +1500,24 @@ function moveCharacter(character, target, speed, dt, isPlayer = false) {
   character.pos.z = isPlayer ? clamp(character.pos.z, .65, 7.35) : clamp(character.pos.z, -7.2, -.65);
 }
 
+function playerCrossover(vx,vz){
+  return clamp((Math.abs(vx)-3.45)/2.7,0,1)*clamp(.30+vz*.28,0,1);
+}
+// Share the simulation clock between footfalls, the body and the first-person camera.
+function stepPlayerGait(dt){
+  if(state.jump>0)return;
+  const vx=player.vel.x+(player.dashVX||0),vz=player.vel.z+(player.dashVZ||0);
+  const speed=Math.hypot(vx,vz);
+  if(speed<.03)return;
+  const c=Math.cos(state.yaw),s=Math.sin(state.yaw);
+  const gait=courtGait(speed,-c*vx+s*vz,-s*vx-c*vz,playerCrossover(vx,vz));
+  const last=Math.floor(player.step/Math.PI);
+  player.step+=gait.frequency*dt;
+  if(speed>.7&&Math.floor(player.step/Math.PI)!==last){
+    noise(.055,210,.035+Math.min(speed,9)*.004,'lowpass',last%2?.18:-.18);
+    noise(.022,1200,.015,'bandpass');
+  }
+}
 function updatePlayer(dt, pad = null) {
   const movement = movementVector({
     left: keys.has('KeyA') || keys.has('ArrowLeft'), right: keys.has('KeyD') || keys.has('ArrowRight'),
@@ -1570,8 +1590,7 @@ function updatePlayer(dt, pad = null) {
     // in frame while avoiding the old instant, nausea-inducing camera snap.
     const angles=stepTracking(state,goal,dt,8,8);state.yaw=angles.yaw;state.pitch=angles.pitch;
   }
-  const previousStep=player.step;player.step+=player.speed*dt;
-  if(player.speed>.7&&state.jump===0&&Math.floor(player.step/.95)!==Math.floor(previousStep/.95)){noise(.055,210,.035+player.speed*.004,'lowpass',Math.sin(player.step*3)*.18);noise(.022,1200,.015,'bandpass');}
+  stepPlayerGait(dt);
   previousManual = manual;
 }
 
@@ -1892,6 +1911,25 @@ function syncPlayerVisibility(){
  if(playerAvatar)playerAvatar.root.visible=third||state.screen==='inspect';
  if(third){racket.visible=false;if(racket.userData.support)racket.userData.support.visible=false;}
 }
+// Initiate the last step while the shuttle is still approaching. Each avatar
+// sees the intercept in its own local frame, even when facing diagonally.
+function approachNet(avatar,spot,side){
+ if(!spot||Math.abs(spot.z)>2.15||spot.y>2.7||side*ball.vel.z<=0)return null;
+ const gap=(spot.z-ball.pos.z)/ball.vel.z/ballTimeScale();
+ if(gap<-.11||gap>.30)return null;
+ const point=avatar.root.worldToLocal(V(spot.x,spot.y,spot.z));
+ const distance=Math.hypot(point.x,point.z);
+ if(distance>2.1||point.z<-.15)return null;
+ const proximity=clamp((2.1-distance)/.85,0,1);
+ const load=clamp((.30-gap)/.25,0,1)*proximity;
+ return {point:point.toArray(),amount:load*(spot.y>1.7?.70:.81)};
+}
+function strokeStep(swing,strength){
+ // Normalized avatar time puts contact at .135. Plant just before contact
+ // and allow the lead knee to extend again on the return to base.
+ const u=clamp(swing/.125,0,1),v=clamp((swing-.17)/.36,0,1);
+ return strength*u*u*(3-2*u)*(1-v*v*(3-2*v));
+}
 function updatePlayerAvatar(dt,impactOnly=false){
  const avatar=ensurePlayerAvatar();avatar.root.position.copy(impactOnly?player.pos:player.renderPos);avatar.root.position.y=state.jump;avatar.root.rotation.y=Math.PI+state.yaw;
  avatar.root.updateMatrixWorld(true);
@@ -1903,14 +1941,16 @@ function updatePlayerAvatar(dt,impactOnly=false){
  const receiving=ball.active&&state.lastHitter==='opponent';
  const readiness=receiving?clamp((9-Math.hypot(ball.pos.x-player.pos.x,ball.pos.z-player.pos.z))/8,.42,1):holding?0:.48;
  const vx=player.vel.x+(player.dashVX||0),vz=player.vel.z+(player.dashVZ||0),strideSpeed=Math.hypot(vx,vz);
- const split=receiving&&strideSpeed<2.1&&state.jump===0?Math.max(0,1-(state.timer-state.receiveStarted)/.17):0;
+ const split=receiving&&state.jump===0?clamp(1-(state.timer-state.receiveStarted)/.21,0,1)*clamp(1.65-strideSpeed*.19,0,1):0;
  const reach=point&&point.y<1.5?clamp((Math.hypot(point.x,point.z)-.28)*1.16,0,1):0;
- const netLunge=state.swing>0?Math.sin(Math.min(1,state.swing/strokeTiming(kind).recovery)*Math.PI)*Math.max(reach,netShot?.56:0):0;
+ const swing=impactOnly||state.impactFrame==='player'?.135:avatarSwingTime(state.swing,state.contactElapsed||.07,Math.max(strokeTiming(kind).recovery,(state.contactElapsed||.07)+.15));
+ const approach=receiving?approachNet(avatar,state.prediction?.intercept,1):null;
+ const netLunge=strokeStep(swing,Math.max(reach,netShot&&point&&player.pos.z<3.2?(kind==='netkill'?.89:.74):0));
  const dashLunge=state.mode==='online'?(player.dashVZ<-2?.65:0):dash.remaining>0&&vz<-2 ? .7*Math.sin(Math.PI*(1-dash.remaining/.19)) : 0;
- avatar.update({dt,time:state.timer,speed:strideSpeed,swing:impactOnly||state.impactFrame==='player'?.135:avatarSwingTime(state.swing,state.contactElapsed||.07,Math.max(strokeTiming(kind).recovery,(state.contactElapsed||.07)+.15)),
+ avatar.update({dt,time:state.timer,speed:strideSpeed,swing,approach:approach?.point,
   lateral:vx,forward:vz,shot:kind,contact,supportContact:support,jumpHeight:state.jump,
   lookY:ball.pos.y,lookX:Math.cos(avatar.root.rotation.y)*(ball.pos.x-player.pos.x)-Math.sin(avatar.root.rotation.y)*(ball.pos.z-player.pos.z),anticipation:holding?0:readiness,
-  split,crossover:clamp((Math.abs(vx)-2.85)/2.5,0,1)*clamp(.72+vz*.25,0,1),lunge:Math.max(netLunge,dashLunge),
+  split,stridePhase:player.step,crossover:playerCrossover(vx,vz),lunge:Math.max(netLunge,dashLunge,approach?.amount||0),
   netVariant:kind==='netcross'?'勾对角':kind==='net'?'搓网':kind==='netkill'?'扑球':kind==='push'?'推后场':'',
   overheadReady:state.swing?0:state.overheadReady,overheadTurn:state.swing?0:state.overheadTurn,
   landing:jumping.landing,celebration:waveAmount(),fist:pointGesture('fist'),impactOnly});
@@ -1952,7 +1992,7 @@ function updateCamera(dt) {
  if(playerAvatar)playerAvatar.root.visible=false;
  racket.visible=true;
   const ballInFront=ball.active&&state.lastHitter==='opponent'&&state.highBallAssist&&state.timer>=(state.manualLookUntil||0);
-  const gait=groundedCameraOffset({speed:player.speed,lateral:player.vel.x,forward:player.vel.z,phase:player.step*6.6,intensity:state.motion});
+  const gait=groundedCameraOffset({speed:player.speed,lateral:player.vel.x,forward:player.vel.z,phase:player.step,intensity:state.motion});
   cameraGoal.set(player.renderPos.x+gait.x,1.69+state.jump-jumping.landing*.055+(state.jump>0?0:gait.y),player.renderPos.z+gait.z);
   // renderPos already interpolates the 120 Hz simulation. A second camera
   // low-pass filter adds a visible trailing motion after releasing WASD.
@@ -2000,7 +2040,13 @@ function updateOpponentModel(dt,impactOnly=false) {
  const receiving=state.lastHitter==='player'&&state.phase==='rally',near=receiving?clamp(1-Math.hypot(ball.pos.x-opponent.pos.x,ball.pos.z-opponent.pos.z)/7,.45,1):state.phase==='serve'?.85:.36;
  bot.root.updateMatrixWorld(true);const strike=opponent.strikePlan?.point||opponent.contactPoint;
  const contact=strike?bot.root.worldToLocal(strike.clone()).toArray():null;
- bot.update({speed:Math.hypot(opponent.vel.x,opponent.vel.z),dt,time:state.timer,swing:state.impactFrame==='opponent'?.135:opponent.swing,lateral:opponent.vel.x,forward:opponent.vel.z,shot:opponent.shot||'clear',jumpHeight:jump,anticipation:near,lookY:ball.pos.y,lookX:Math.cos(bot.root.rotation.y)*(ball.pos.x-opponent.pos.x)-Math.sin(bot.root.rotation.y)*(ball.pos.z-opponent.pos.z),split:Math.max(0,1-(state.timer-(opponent.splitAt??-10))/.25),crossover:opponent.crossStep||0,lunge:opponent.netLunge,netVariant:opponent.action,contact,impactOnly,landing,scissor:jump>0?airPhase:null,overheadReady:opponent.overheadReady||0});
+ const rivalSpot=state.mode==='online'?onlineFrame?.players[1-onlineSeat]?.intercept:null;
+ const incomingPoint=state.mode==='online'?(rivalSpot&&courtView(rivalSpot,1)):state.prediction?.intercept;
+ const approach=receiving?approachNet(bot,incomingPoint,-1):null;
+ const netShot=['net','netcross','push','netkill'].includes(opponent.shot)&&opponent.pos.z>-3.2;
+ const netLunge=netShot?strokeStep(opponent.swing,opponent.shot==='netkill'?.89:.74):0;
+ const onlineCross=playerCrossover(-opponent.vel.x,-opponent.vel.z);
+ bot.update({speed:Math.hypot(opponent.vel.x,opponent.vel.z),dt,time:state.timer,swing:state.impactFrame==='opponent'?.135:opponent.swing,lateral:opponent.vel.x,forward:opponent.vel.z,shot:opponent.shot||'clear',jumpHeight:jump,anticipation:near,lookY:ball.pos.y,lookX:Math.cos(bot.root.rotation.y)*(ball.pos.x-opponent.pos.x)-Math.sin(bot.root.rotation.y)*(ball.pos.z-opponent.pos.z),split:Math.max(0,1-(state.timer-(opponent.splitAt??-10))/.25),crossover:state.mode==='online'?onlineCross:opponent.crossStep||0,approach:approach?.point,lunge:Math.max(netLunge,approach?.amount||0,state.mode==='online'?0:opponent.netLunge||0),netVariant:opponent.action,contact,impactOnly,landing,scissor:jump>0?airPhase:null,overheadReady:opponent.overheadReady||0});
  if(impactOnly)return;
  bot.label.visible=state.controlsVisible&&!state.focus;bot.label.quaternion.copy(camera.quaternion);bot.label.rotation.x=0;bot.label.rotation.z=0;
 }
@@ -2112,7 +2158,7 @@ function updateEffects(dt) {
   $('#reticle').classList.toggle('ready', ready); $('#reticle').classList.toggle('charging', hitIntent.armed(state.timer) && state.phase === 'rally');
   const armed = hitIntent.armed(state.timer), receiving = ball.active && state.lastHitter==='opponent';
   const lessonCue=state.tutorial&&state.tutorialStage<2?(state.tutorialStage===0?'先用 WASD 走两步':'按一下空格，跳起来'):state.phase==='lesson'?'练习完成 · 可以开始比赛':null;
-  const cue = lessonCue || (state.phase==='serve' ? '左键发球 · 空格起跳' : state.phase==='point' ? '稍作休息，下一分马上开始' : armed ? `${hitIntent.kind==='smash'?'杀球':hitIntent.kind==='auto'?'智能回球':'回球'}已预备 · 本次输入已排队` : ready ? '现在左键智能回球 · 右键杀球' : receiving ? '来球了 · 左键智能接球' : '每一拍都要重新按键');
+  const cue = lessonCue || (state.phase==='serve' ? '左键发球 · 空格起跳' : state.phase==='point' ? '稍作休息，下一分马上开始' : armed ? `${SHOT_NAMES[hitIntent.kind]||'回球'}已预备 · 本次输入已排队` : ready ? '现在左键智能回球 · 右键杀球' : receiving ? '来球了 · 左键智能接球' : '每一拍都要重新按键');
   if(cue!==state.cue){state.cue=cue;$('#easy-cue-text').textContent=cue;}
   $('#easy-cue').classList.toggle('armed',armed);$('#easy-cue').classList.toggle('ready',ready);
   $('#aim-direction').textContent=state.mode==='targets'&&state.target?`目标 · ${state.target.name}`:state.aim<-.28?'左侧空当':state.aim>.28?'右侧空当':'回到中路';
@@ -2200,19 +2246,19 @@ function updateRallyStrip(){
     if(p){
       state.optionsFor=state.rally;
       cue.textContent=p.y<.94?'U 挑高  /  5 挡网':p.z<2.55?
-        (p.y>1.82?'4 扑杀  /  6 推后':opponent.pos.z> -3.35?'6 推底角  /  7 勾对角':'5 搓网  /  7 勾对角'):
+        (netAttackZone(p)?'0 抢扑  /  6 推后':opponent.pos.z> -3.35?'6 推底角  /  7 勾对角':'5 搓网  /  7 勾对角'):
         p.y>2.3?(opponent.pos.z< -4?'3 快吊  /  9 劈吊':'4 重杀  /  8 劈杀'):
         p.y<1.35?'5 挡网  /  U 挑高':'1 平抽  /  6 推后';
     }
   }
   cue.hidden=!offer||state.optionsFor!==state.rally||queued||state.swing>0;
   const tips=$('#court-tips');
-  tips.textContent=(isBroadcast()?'点击对方场地选落点':'F3 切换全场转播')+'  ·  F 跑位辅助\n1 平抽   2 高远   3 吊球   4 重杀   5 搓网\n6 推后   7 勾角   8 劈杀   9 劈吊';
+  tips.textContent=(isBroadcast()?'点击对方场地选落点':'F3 切换全场转播')+'  ·  F 跑位辅助\n1 平抽   2 高远   3 吊球   4 重杀   5 搓网\n6 推后   7 勾角   8 劈杀   9 劈吊   0 扑球';
 }
 function updateHud() {
   updateRallyStrip();
   document.body.classList.toggle('serving',state.screen==='play'&&['serve','serving','opponentServe'].includes(state.phase));
-  $('#shot-cue').classList.toggle('visible',state.screen==='play'&&state.timer<state.shotCueUntil);
+  $('#shot-cue').classList.toggle('visible',!training&&state.screen==='play'&&state.timer<state.shotCueUntil);
   const cue=$('#placement-cue');cue.classList.toggle('hidden',state.screen!=='play'||!$('#placement-hint').checked||state.phase!=='rally');
   if(!cue.classList.contains('hidden')){const locked=state.swing>0&&!state.swingContact&&state.swingTarget,target=locked||selectedLanding();cue.textContent=`${locked?'起拍已锁定':'下一拍'} · ${landingName(target)} · ${Math.abs(target.x).toFixed(1)}m / ${Math.abs(target.z).toFixed(1)}m`;}
   $('#serve-key').textContent=state.phase==='opponentServe'?'接发':coarse?'智能回球':'左键';
@@ -2591,7 +2637,7 @@ function receiveOnlineFrame(next,room,newRound){
       entity.previous.copy(entity.pos);
       entity.renderPos.copy(entity.pos);
     }
-    playerAvatar?.resetFeet();
+    player.step=0;playerAvatar?.resetFeet();
     bot.resetFeet();
   }
   if(strokeChanged||oldPhase!==state.phase){
@@ -2666,7 +2712,6 @@ function stepOnlineView(dt){
   player.pos.lerp(V().copy(mine.pos).addScaledVector(player.vel,ahead),1-Math.exp(-53*dt));
   opponent.pos.lerp(V().copy(remote).addScaledVector(opponent.vel,ahead),blend);
   player.speed=Math.hypot(player.vel.x,player.vel.z);
-  player.step+=player.speed*dt;
   opponent.facing=damp(opponent.facing,Math.atan2(player.pos.x-opponent.pos.x,player.pos.z-opponent.pos.z),9,dt);
   const position=courtView(onlineFrame.ball.pos,onlineSeat);
   // Advance to the display instant in the same 120 Hz substeps as the
@@ -2686,6 +2731,7 @@ function stepOnlineView(dt){
     const target=ball.active?trackAngles({x:player.pos.x,y:1.69+state.jump,z:player.pos.z},ball.pos,ball.vel,state.yaw):{yaw:0,pitch:-.04};
     Object.assign(state,stepTracking(state,target,dt,8,8));
   }
+  stepPlayerGait(dt);
 }
 
 function bindOnline(){
@@ -2816,7 +2862,7 @@ function bindEvents() {
   $('#player-card-btn').addEventListener('click',()=>exportPlayerCard().catch(()=>{}));
   $('#save-scorecard').addEventListener('click',()=>exportMatchScorecard().catch(()=>{}));
   $('#share-scorecard').addEventListener('click',()=>exportMatchScorecard(true).catch(()=>{}));
-  for(const pose of ['idle','run','swing','lunge','smash','cheer'])$('#pose-'+pose).addEventListener('click',()=>{state.inspectPose=pose;state.inspectTime=0;playerAvatar?.resetFeet();if(pose!=='idle'&&state.inspectDistance<2)$('#showroom-framing').click();for(const name of ['idle','run','swing','lunge','smash','cheer'])$('#pose-'+name).classList.toggle('active',name===pose);});
+  for(const pose of ['idle','run','swing','lunge','pounce','smash','cheer'])$('#pose-'+pose).addEventListener('click',()=>{state.inspectPose=pose;state.inspectTime=0;player.step=0;playerAvatar?.resetFeet();if(pose!=='idle'&&state.inspectDistance<2)$('#showroom-framing').click();for(const name of ['idle','run','swing','lunge','pounce','smash','cheer'])$('#pose-'+name).classList.toggle('active',name===pose);});
   $('#focus-btn').addEventListener('click',()=>setControlsVisible(!state.controlsVisible));$('#focus-toggle').addEventListener('change',e=>setFocus(e.target.checked));$('#motion').addEventListener('input',e=>state.motion=Number(e.target.value));
   for(const id of ['difficulty','match-points','quality','focus-toggle','motion','sensitivity','pace','assist-toggle','comfortable-toggle'])$('#'+id).addEventListener('change',()=>savePreferences());
   $('#control-scheme').addEventListener('change',e=>{state.controlsChosen=true;setAssist(e.target.value==='assisted');setComfortable(e.target.value==='tracking');savePreferences();});

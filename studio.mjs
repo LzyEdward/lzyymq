@@ -30,7 +30,7 @@ export function createStudio(T,gameScene){
  shadow.rotation.x=-Math.PI/2;shadow.position.y=-.096;scene.add(shadow);
  function render(presentation,avatar,state,photo=false){
   const w=innerWidth,h=innerHeight,narrow=w<=760,close=state.inspectDistance<2;
-  const moving=['smash','run','swing','lunge'].includes(state.inspectPose);
+  const moving=['smash','run','swing','lunge','pounce'].includes(state.inspectPose);
   const yaw=state.inspectYaw??.16,pitch=state.inspectPitch??.052;
   const shiftX=photo||narrow?0:Math.min(w*.315,398)*.36;
   const shiftY=photo?0:narrow?Math.min(128,h*.161):h*.045;
@@ -56,7 +56,21 @@ export function posePreview(pose,time){
    overheadReady:window(0,.41)*(1-window(.61,.82)),lookY:1.6+1.3*window(0,.55)*(1-window(.91,1.24)),landing:Math.sin(window(1.27,1.76)*Math.PI)};
  }
  if(pose==='lunge')return {shot:'netcross',netVariant:'正手勾对角',lunge:Math.sin(Math.PI*window(.28,1.89)),swing:.55*window(.83,1.66),lookY:.9};
- if(pose==='run')return {speed:3.8,forward:3.8,anticipation:.24,inPlace:true};
+ const side=Math.floor(time/2.6)%2?1:-1;
+ if(pose==='run'){
+  const shuffle=Math.sin(Math.PI*window(.13,.94)),chase=Math.sin(Math.PI*window(.81,1.54));
+  const recover=Math.sin(Math.PI*window(1.57,2.50));
+  const lateral=side*(4.26*shuffle+1.45*chase-4.51*recover),forward=4.65*chase-3.30*recover;
+  return {speed:Math.hypot(lateral,forward),forward,lateral,split:1-window(0,.32),crossover:recover,
+   lunge:.73*Math.sin(Math.PI*window(1.14,1.89)),approach:[side*.5,1.16,.78],anticipation:.70,lookX:side*shuffle,inPlace:true};
+ }
+ if(pose==='pounce'){
+  const chase=Math.sin(Math.PI*window(.2,.97)),recover=Math.sin(Math.PI*window(1.43,2.30));
+  const contact=[side*.38,2.02,.60];
+  return {shot:'netkill',netVariant:'扑球',speed:3.8*chase+3.1*recover,forward:3.8*chase-3.1*recover,
+   split:1-window(0,.34),approach:contact,contact,swing:.55*window(.85,1.64),
+   lunge:.95*Math.sin(Math.PI*window(.56,1.62)),anticipation:.75,lookY:2.13,lookX:side*.7,inPlace:true};
+ }
  if(pose==='swing')return {shot:['drive','clear','slicedrop'][Math.floor(time/1.4)%3],swing:Math.min(.55,(time%1.4)*.73)};
  if(pose==='cheer')return {celebration:Math.sin(Math.PI*window(0,2.28)),fist:.35*Math.sin(Math.PI*window(0,.53))};
  return {lookY:1.64,lookX:.16};

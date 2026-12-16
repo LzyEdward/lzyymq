@@ -17,7 +17,7 @@ export function movementVector({ left = false, right = false, forward = false, b
   return { x, z, magnitude, active: length > .1 };
 }
 
-const SWEET_HEIGHT = Object.freeze({ clear: 1.82, drive: 1.55, drop: 2.02, smash: 2.48, lift: .94, serve: 1.25, net: 1.18, netcross: 1.18, push: 1.72, netkill: 1.92 });
+const SWEET_HEIGHT = Object.freeze({ clear: 1.82, drive: 1.55, drop: 2.02, smash: 2.48, lift: .94, serve: 1.25, net: 1.18, netcross: 1.18, push: 1.72, netkill: 2.18 });
 
 export function gradeContact({ position, player, kind = 'clear', assisted = true,side=1,speed=0,jump=0,stamina=100 }) {
   const smash=kind==='smash'||kind==='slicesmash',sweetHeight=smash?2.95+jump*.35:SWEET_HEIGHT[kind==='slicedrop'?'drop':kind]??1.75;
@@ -65,7 +65,7 @@ export function strokeOutcome({position,player,kind='clear',target,side=1,speed=
  else {intended.x+=Math.sign(position.x-player.x||1)*drift*.45;intended.z+=side*drift*.65;}
  // A badly positioned smash remains a smash: it can hit the tape or fly out.
  // The caller simulates the entire faulty trajectory and scores on collision.
- const speedMps=smash?(grade.heavy?65+grade.quality*12:26+grade.quality*18)*(kind==='slicesmash'?.73:1):kind==='netkill'?(grade.heavy?52+grade.quality*8:28+grade.quality*12):null;
+ const speedMps=smash?(grade.heavy?65+grade.quality*12:26+grade.quality*18)*(kind==='slicesmash'?.73:1):kind==='netkill'?28+grade.quality*15:null;
  const attackPressure=smash?clamp((effectiveQuality-.55)*.95+(grade.heavy?.16:0)+clamp(attackBonus,0,.35)*.55,0,1):kind==='netkill'?clamp((effectiveQuality-.55)*.9,0,.35):0;
  return {...grade,quality:effectiveQuality,rating:effectiveRating,target:intended,fault,speedMps,attackPressure};
 }

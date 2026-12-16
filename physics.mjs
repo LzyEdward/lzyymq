@@ -168,7 +168,8 @@ export function solveShot(origin, target, type = 'clear',options={}) {
     // low or poorly controlled contacts float higher and remain attackable.
     const dropClearance=.057+(1.4-touch)*.035+(1-quality)*.19+(1-overhead)*.055;
     const brush=clamp(options.brush??0,0,1);
-    const clearance = .23*clamp(options.late??0,0,1)+Math.max(.043,type==='net' ? .065 + (1.4-touch)*.04-.021*brush :
+    const late=clamp(options.late??0,0,1);
+    const clearance = (.23+(type==='net'||type==='netcross'?.17*late:0))*late+Math.max(.043,type==='net' ? .065 + (1.4-touch)*.04-.021*brush :
       type==='netcross' ? .09 + (1.4-touch)*.035-.025*brush : dropClearance+(type==='slicedrop'?.016:0)-.016*brush);
     let lowUp=-16,highUp=24,up=0,horizontal=0;
     for(let pass=0;pass<22;pass++){

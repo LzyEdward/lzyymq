@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import {courtGait} from '../footwork.mjs';
 import {createAthlete} from '../athlete.mjs';
 
 test('school uniform reaches both ankles and the player grip follows the forearm through recovery',()=>{
@@ -70,12 +71,13 @@ test('supporting feet stay planted through a running net lunge and direction cha
   const model=createAthlete(THREE,()=>new THREE.Group()),dt=1/60,speed=3.7,support=[[],[]];model.root.rotation.y=Math.PI;let stride=0;
   for(let i=0;i<240;i++){
    const time=i*dt,burst=time%1,lunge=burst<.35?.45*Math.sin(Math.PI*burst/.35):0,lateral=time<1.25?-.6:time<2.5?.55:-.2,forward=time<1.7?-.88:.45;
-   const travelSpeed=Math.hypot(lateral*speed,forward*speed);stride+=dt*travelSpeed*4.1;model.root.position.x+=lateral*speed*dt;model.root.position.z+=forward*speed*dt;
+   const travelSpeed=Math.hypot(lateral*speed,forward*speed);const gait=courtGait(travelSpeed,-lateral*speed,-forward*speed);
+   stride+=dt*gait.frequency;model.root.position.x+=lateral*speed*dt;model.root.position.z+=forward*speed*dt;
    model.update({dt,time,speed:travelSpeed,lateral:speed*lateral,forward:speed*forward,shot:lunge>.03?'net':'clear',swing:lunge>.03?burst:0,lunge,netVariant:'正手搓'});
    model.root.updateMatrixWorld(true);
    for(let leg=0;leg<2;leg++){
     const cycle=((stride/(Math.PI*2)+leg*.5)%1+1)%1;
-    if(cycle<.5){const foot=model.bones['foot.'+(leg?'R':'L')].getWorldPosition(new THREE.Vector3());support[leg].push({time,x:foot.x,z:foot.z});}
+    if(cycle<gait.stanceEnd){const foot=model.bones['foot.'+(leg?'R':'L')].getWorldPosition(new THREE.Vector3());support[leg].push({time,x:foot.x,z:foot.z});}
    }
   }
   const maxStanceDrift=support.map(samples=>{
@@ -177,5 +179,30 @@ test('overhead avatar loads behind the head, releases through contact and follow
   assert.ok(samples[0].chest<samples[1].chest,'shoulder rotation must transfer into the strike');
   assert.ok(samples[2].chest<samples[1].chest,'the strike should continue into recovery');
   for(const pose of samples)assert.ok(pose.hand.every(Number.isFinite));
+ }finally{globalThis.document=previous;}
+});
+
+test('racket foot follows the contact lane, reaches high finishes and resets after the rally',()=>{
+ const previous=globalThis.document;
+ globalThis.document={createElement:()=>({getContext:()=>({fillRect(){}})})};
+ try{
+  const actor=createAthlete(THREE,()=>new THREE.Group());
+  const position=part=>part.getWorldPosition(new THREE.Vector3());
+  const neutral=position(actor.bones['foot.R']);
+  const strike=(x,y,shot)=>{
+   actor.resetFeet();
+   const contact=[x,y,.45],setup={anticipation:1,shot,lunge:.89,approach:contact};
+   for(let frame=0;frame<12;frame++)actor.update({...setup,dt:1/60});
+   actor.update({...setup,contact,swing:.135});
+   const center=actor.racket.localToWorld(new THREE.Vector3(0,.51,0));
+   if(shot==='netkill')assert.ok(center.distanceTo(new THREE.Vector3(...contact))<.10);
+   return {foot:position(actor.bones['foot.R']),head:position(actor.head)};
+  };
+  const right=strike(-.35,2.21,'netkill'),left=strike(.35,2.21,'netkill');
+  const low=strike(-.35,.92,'net'),high=strike(-.35,2.56,'netkill');
+  assert.ok(left.foot.x-right.foot.x>.33);
+  assert.ok(right.head.y-low.head.y>.18&&high.head.y-right.head.y>.10);
+  actor.resetFeet();actor.update({dt:0});
+  assert.ok(position(actor.bones['foot.R']).distanceTo(neutral)<.01);
  }finally{globalThis.document=previous;}
 });

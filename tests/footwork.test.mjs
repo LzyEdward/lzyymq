@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {FootPlant} from '../footwork.mjs';
+import {FootPlant,courtGait,courtStep,lungeStep} from '../footwork.mjs';
 
 test('a planted sole stays fixed while the body travels through a stance',()=>{
  const foot=new FootPlant();const anchor=foot.sample([.2,.076,.3],.02);
@@ -23,4 +23,26 @@ test('a lifted foot blends smoothly and resets safely after a teleport or stop',
  assert.deepEqual(foot.sample([.2,.1,.3],.8),[.2,.1,.3]);
  assert.deepEqual(foot.sample([6,0,6],.2),[6,0,6]);
  assert.deepEqual(foot.sample([.1,0,.1],.2,false),[.1,0,.1]);
+});
+
+test('chasse, crossover, forward run and retreat have different foot paths at equal speed',()=>{
+ const chase=courtGait(3,0,3),shuffle=courtGait(3,3,0),retreat=courtGait(3,0,-3),cross=courtGait(3,3,0,1);
+ assert.ok(shuffle.frequency>retreat.frequency&&retreat.frequency>chase.frequency);
+ const peak=gait=>courtStep(gait,-1,(1+gait.stanceEnd)/2);
+ assert.ok(peak(shuffle).y<peak(retreat).y&&peak(retreat).y<peak(chase).y);
+ assert.ok(peak(cross).z>peak(shuffle).z+.14&&peak(cross).x>0);
+ for(const dir of [-1,1]){
+  const sprint=courtGait(8,8*dir,0);
+  assert.ok(sprint.frequency/Math.PI<7&&sprint.stanceEnd<.4);
+  for(let i=0;i<60;i++){
+   const lead=courtStep(sprint,dir,i/60),trail=courtStep(sprint,-dir,(i/60+.5)%1);
+   assert.ok(dir*(lead.x-trail.x)>.1);
+  }
+ }
+});
+
+test('the racket foot reaches across to the backhand and plants shorter for a high finish',()=>{
+ const right=lungeStep(-1,-.87),left=lungeStep(-1,.87),high=lungeStep(-1,.87,1);
+ assert.ok(left.x-right.x>.67&&left.toe>0&&right.toe<0);
+ assert.ok(high.z<left.z&&lungeStep(1,.87).z<0);
 });

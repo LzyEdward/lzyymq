@@ -1,4 +1,4 @@
-import {advance} from './physics.mjs';
+import {advance,netHeightAt} from './physics.mjs';
 // Contact and full recovery are separate. A block can be chained into a
 // second interception sooner than a full shoulder rotation.
 const STROKE_TIMING={
@@ -28,10 +28,37 @@ export class HitIntent {
   consume() { this.pendingUntil = -Infinity; this.kind = null; }
 }
 
+// Leave room for a descending line over the tape and down inside the baseline.
+// Closer to the tape a smaller pop-up is enough to finish the point.
+export function netAttackZone(ball,jump=0){
+  return ball.z>=.38&&ball.z<=2.12&&ball.y<=2.68+jump&&
+    ball.y>=Math.max(1.77,netHeightAt(ball.x)+.08+.25*ball.z);
+}
+
 export function netKillOpportunity(ball,feet,jump=0){
   const front=feet.z-ball.z;
-  return ball.z>=.38&&ball.z<=2.12&&ball.y>=1.78&&ball.y<=2.68+jump&&
-    front>=-.06&&front<=1.16&&defensiveReach(ball,feet,jump);
+  const high=Math.max(0,(ball.y-jump-2.28)/.4);
+  const reach=1.17-.72*high;
+  return netAttackZone(ball,jump)&&front>=-.06&&front<=1.16&&
+    Math.hypot(ball.x-feet.x-.11,front-.19)<=reach&&reachableContact(ball,feet,jump);
+}
+
+function approachFeet(player,velocity,assisted,delay){
+ const drift=delay*(assisted?.60:.86);
+ return {x:player.x+velocity.x*drift,z:player.z+velocity.z*drift};
+}
+
+// The full swing starts earlier than the wrist stroke. Reserve those few
+// frames for a reachable kill instead of spending the queued press too soon.
+export function approachingKill({position,velocity,player,playerVelocity={x:0,z:0},jump=0,assisted=true,pace=1}){
+ if(position.z>2.12||position.z+Math.max(0,velocity.z)*pace*.075<.38)return false;
+ const p={...position},v={...velocity};
+ const start=Math.ceil(STROKE_TIMING.netkill[0]*120),end=Math.ceil(STROKE_TIMING.smash[0]*120);
+ for(let i=1;i<=end;i++){
+  advance(p,v,pace/120);
+  if(i>=start&&netKillOpportunity(p,approachFeet(player,playerVelocity,assisted,i/120),jump))return true;
+ }
+ return false;
 }
 
 export function canContact({ position, velocity, player, active, lastHitter, assisted, jump = 0, yaw = 0, preparing = false, reachBonus = 0 }) {
@@ -97,11 +124,18 @@ export function receiveIntercept(position, velocity, player, pace, speed, height
  for(let i=1;i<=600;i++){
   advance(p,v,step*pace);
   if(p.y<.20)break;
-  if(i%3||p.z<.55||p.z>7)continue;
+  if(p.z<.38||p.z>7)continue;
+  const attack=attackNet&&netAttackZone(p);
+  if(!attack&&(i%3||p.z<.55))continue;
   const stance=receivingTarget({intercept:p},player);
   const distance=Math.hypot(stance.x-player.x,stance.z-player.z);
   const time=i*step,travel=time-.09-distance/Math.max(speed,1);
-  if(attackNet&&travel>=0&&netKillOpportunity(p,stance))return {...p,time};
+  if(attack){
+   // A final lunge can meet the shuttle before both feet settle on the marker.
+   const progress=Math.min(1,Math.max(0,time-.09)*speed/Math.max(.01,distance));
+   const feet={x:player.x+(stance.x-player.x)*progress,z:player.z+(stance.z-player.z)*progress};
+   if(netKillOpportunity(p,feet))return {...p,time};
+  }
   if(p.y>height+.20||v.y>1.4)continue;
   const cost=Math.max(0,-travel)*8+Math.abs(p.y-height)*.42+distance*.14+time*.10;
   if(cost<bestCost){bestCost=cost;best={...p,time};}
@@ -125,12 +159,11 @@ export function swingWindow({position,velocity,player,playerVelocity={x:0,z:0},k
  for(let i=0;i<ticks;i++)advance(anticipated,v,lookAhead*pace/ticks);
  // Feet decelerate on the last step. Reserve a fraction of the predicted
  // travel before committing at the edge of reach, particularly on drives.
- const drift = lookAhead*(assisted?.60:.86);
- const futurePlayer={x:player.x+playerVelocity.x*drift,z:player.z+playerVelocity.z*drift};
+ const futurePlayer=approachFeet(player,playerVelocity,assisted,lookAhead);
  if(!canContact({...contact,position:anticipated,velocity:v,player:futurePlayer,jump,assisted}))return null;
- if(kind==='netkill'&&!netKillOpportunity(anticipated,futurePlayer,jump))return null;
+ if(kind==='netkill')return netKillOpportunity(anticipated,futurePlayer,jump)?anticipated:null;
  if(!reachableContact(anticipated,futurePlayer,jump))return null;
- const desiredHeight=({clear:2.48,drive:1.9,drop:2.55,slicedrop:2.65,smash:2.98,slicesmash:2.98,lift:1.25,net:1.5,netcross:1.5,push:1.82,netkill:2.15})[kind]??2.1;
+ const desiredHeight=({clear:2.48,drive:1.9,drop:2.55,slicedrop:2.65,smash:2.98,slicesmash:2.98,lift:1.25,net:1.5,netcross:1.5,push:1.82})[kind]??2.1;
  if(age>.22){
   if(anticipated.y>desiredHeight+jump&&v.y<2)return null;
  const shortBall=anticipated.z<2.6||kind==='drop'||kind==='lift';

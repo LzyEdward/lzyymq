@@ -18,6 +18,14 @@ const net = {
   feedType: 'net',
   targets: [[.45,1.65],[1.1,1.5],[.65,1.38],[1.88,1.46]],
 };
+const pounce = {
+  name: '网前扑杀',
+  hints: ['提前按 0，向前抢扑冒高球', '向来球一侧跨步，按 0 或右键下压'],
+  startZ: 2.55,
+  origin: { x: .55, y: 1.24, z: -1.45 },
+  feedType: 'lift',
+  targets: [[.55,2.05],[1.25,2.24],[1.7,1.86],[2.12,2.25]],
+};
 const attack = {
   name: '后场进攻',
   hints: ['退到球后，右键杀球', '空格加右键跳杀，8 劈杀斜线'],
@@ -38,7 +46,7 @@ const defense = {
 };
 const corners = { ...receive, name: '四角狙击', hints: ['瞄准发光区域，短球用吊球', '瞄准发光区域，深球用高远球'] };
 
-const drills = { receive, net, attack, duel, defense, corners };
+const drills = { receive, net, pounce, attack, duel, defense, corners };
 export const TRAINING_NAMES = Object.freeze({
   ...Object.fromEntries(Object.entries(drills).map(([id, drill]) => [id, drill.name])),
   mixed: '随机应变',
@@ -52,7 +60,7 @@ export function trainingRep(mode, index) {
   const [x,z] = drill.targets[Math.floor(index / 2) % drill.targets.length];
   const origin = { ...drill.origin, x: drill.origin.x * side };
   const target = { x: -x * side, z };
-  const options = drill.feedType === 'serve' ? { up: 5.4 } : kind === 'defense' ? { speed: 24 + index * 2 } : {};
+  const options = kind === 'pounce' ? { up: [5.1,5.45,5,5.25][Math.floor(index/2)%4] } : drill.feedType === 'serve' ? { up: 5.4 } : kind === 'defense' ? { speed: 24 + index * 2 } : {};
   const velocity = solveShot(origin, target, drill.feedType, options);
   const goal = kind === 'corners' ? { x: 2.05 * side, z: index % 4 < 2 ? -1.25 : -5.75 } : null;
   const requiredStroke = kind === 'duel' ? (index % 4 < 2 ? 'net' : 'netcross') : null;
@@ -70,6 +78,10 @@ export function gradeTrainingRep(kind, { shot, landing, outcome, missed, rep }) 
   if (outcome === 'net') return { success: false, reason: '下网 · 提高击球点' };
   if (!landing || landing.z >= 0 || !landingCall(landing).inside) {
     return { success: false, reason: '落点出界 · 留一点边线余量' };
+  }
+  if (kind === 'pounce') {
+    const success = shot.type === 'netkill' && shot.launchY < 0;
+    return { success, reason: success ? `抢扑进场 · ${shot.kmh} km/h` : '这拍没有下压 · 再早一步上网按 0' };
   }
   if (kind === 'defense' && !['net', 'netcross', 'lift'].includes(shot.type)) {
     return { success: false, reason: '已回球 · 用搓球、勾对角或挑球化解杀球' };

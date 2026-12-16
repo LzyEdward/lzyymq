@@ -65,7 +65,7 @@ test('head, waist and animated accessories follow the rig through the preview po
   actor.setKit('redPanda');wardrobe.select('redPanda');
   const tail=actor.bones.root.getObjectByName('redPanda · tail');
   const start=tail.quaternion.clone();
-  for(const pose of ['run','lunge','smash','cheer','swing','idle'])for(let i=0;i<=26;i++){
+  for(const pose of ['run','lunge','pounce','smash','cheer','swing','idle'])for(let i=0;i<=26;i++){
    const time=i/10,frame=posePreview(pose,time);
    actor.root.position.y=frame.jumpHeight||0;
    actor.update({time,dt:.033,...frame});

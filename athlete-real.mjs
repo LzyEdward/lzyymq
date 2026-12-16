@@ -1,7 +1,7 @@
 import {paintBadge} from './festival-kits.mjs';
 import {matchKit,hairCutOffset} from './match-kit.mjs';
 import * as data from './assets/athlete-data.mjs';
-import {FootPlant} from './footwork.mjs';
+import {FootPlant,courtGait,courtStep,lungeStep} from './footwork.mjs';
 import {createCourtShoe} from './court-shoe.mjs';
 import {necklineDistances} from './garment-surfaces.mjs';
 import {shortHairProfile,HAIRLINE_GLSL} from './hair-surface.mjs';
@@ -348,52 +348,84 @@ export function createAthlete(THREE, createRacket,{skinMap=null,mergeGeometries=
   bones[lower].quaternion.setFromUnitVectors(v,direction.multiplyScalar(distance).sub(joint).normalize().applyQuaternion(inv));
  }
  const inverseUpper=new THREE.Quaternion();
- let stride=0,ready=0,carriedX=0,carriedZ=0;const footPlants=[new FootPlant(),new FootPlant()];
+ let stride=0,ready=0,carriedX=0,carriedZ=0,stepLane=0,stepHold=0,stepHigh=0,stepLift=0;const footPlants=[new FootPlant(),new FootPlant()];
  const smooth=(t,lo,hi)=>{const u=clamp((t-lo)/(hi-lo),0,1);return u*u*(3-2*u);};
- function update({speed=0,dt=1/60,time=0,swing=0,lateral=0,forward=0,shot='clear',anticipation=0,lookY=1.5,lookX=0,split=0,crossover=false,contact=null,lunge=0,netVariant='',supportContact=null,jumpHeight=0,landing=0,scissor=null,celebration=0,fist=0,overheadReady=0,overheadTurn=0,inPlace=false,impactOnly=false}={}){
+ function update({speed=0,dt=1/60,time=0,swing=0,lateral=0,forward=0,shot='clear',anticipation=0,lookY=1.5,lookX=0,split=0,crossover=false,contact=null,lunge=0,approach=null,netVariant='',supportContact=null,jumpHeight=0,landing=0,scissor=null,celebration=0,fist=0,overheadReady=0,overheadTurn=0,inPlace=false,impactOnly=false,stridePhase=null}={}){
   // The callers supply court-space velocity. Lean, crossover and feet
   // must all use the same body frame, including when facing the far baseline.
   const velocity=vec(lateral,0,forward);
   velocity.applyQuaternion(parentQ.copy(root.quaternion).invert());
   lateral=velocity.x;forward=velocity.z;
-  const transfer=1-Math.exp(-9*dt);
+  const elapsed=impactOnly?0:Math.min(dt,.05);
+  const transfer=1-Math.exp(-9*elapsed);
   carriedX+=(lateral-carriedX)*transfer;carriedZ+=(forward-carriedZ)*transfer;
   const loadX=clamp((lateral-carriedX)*.055,-.14,.14),loadZ=clamp((forward-carriedZ)*.05,-.12,.12);
   const through=smooth(swing,.135,.237)*(1-smooth(swing,.295,.51));
-  const splitLoad=Math.sin(clamp(split,0,1)*Math.PI);
-  lunge=clamp(lunge,0,1);const netStroke=['net','netcross','push','netkill'].includes(shot),crossStep=clamp(Number(crossover),0,1)*smooth(Math.abs(lateral),.2,1.2);
+  const splitPhase=clamp(1-split,0,1);
+  const splitLoad=Math.sin(Math.PI*smooth(splitPhase,.32,1));
+  const hop=.036*Math.sin(Math.PI*smooth(splitPhase,0,.56));
+  const gait=courtGait(speed,lateral,forward,Number(crossover));
+  const netStroke=['net','netcross','push','netkill'].includes(shot);
+  const attackStep=shot==='netkill'&&swing>0;
+  const lanePoint=swing>0&&contact?contact:approach;
+  const high=attackStep?1:lanePoint?smooth(lanePoint[1],1.51,1.94):0;
+  const lane=lanePoint?Math.atan2(lanePoint[0]+.09,Math.max(.33,lanePoint[2])):0;
+  if(!impactOnly){
+   const amount=clamp(lunge,0,1);
+   if(amount>.04&&lanePoint){
+    const turn=stepHold<.05?1:1-Math.exp(-elapsed*21);
+    stepLane+=(clamp(lane,-1.06,1.06)-stepLane)*turn;
+    stepHigh+=(high-stepHigh)*turn;
+    stepLift+=(smooth(lanePoint[1],2.15,2.68)-stepLift)*turn;
+   }
+   // Leave time for the back foot to drive the body out of the lunge.
+   stepHold=amount>stepHold?amount:Math.max(amount,stepHold-elapsed*(5.4+gait.run*9));
+   if(!amount&&!lanePoint&&speed>=3.6)stepHold=0;
+   if(stepHold===0)stepLane=stepHigh=stepLift=0;
+  }
+  lunge=Math.max(stepHold,clamp(lunge,0,1))*(1-smooth(jumpHeight,0,.19));
+  const stepTurn=Math.sin(stepLane)*lunge;
+  const pounce=lunge*stepHigh;
+  const lowStep=lunge-pounce;
+  const highReach=pounce*stepLift;
+  const toeRise=highReach*.22;
+  if(!impactOnly)stride=stridePhase??(stride+elapsed*gait.frequency);
+  const flight=(stride/(Math.PI*2))%.5-gait.stanceEnd;
+  const bound=flight>0?.14*(.5-gait.stanceEnd)*Math.sin(Math.PI*flight/(.5-gait.stanceEnd)):0;
   const overhead=['smash','slicesmash','clear','drop','slicedrop'].includes(shot),under=shot==='lift'||shot==='serve';
   const power=shot==='smash'?1:shot==='slicesmash'?.83:shot==='clear'?.72:.48;
-  stride+=Math.min(dt,.05)*speed*4.1;
-  ready+=(anticipation-ready)*(1-Math.exp(-15*dt));
-  const run=clamp(speed/4,0,1),motion=Math.sin(stride),t=clamp(swing/.55,0,1),stroke=Math.sin(t*Math.PI);
+  ready+=(anticipation-ready)*(1-Math.exp(-15*elapsed));
+  const run=gait.run,motion=Math.sin(stride),t=clamp(swing/.55,0,1),stroke=Math.sin(t*Math.PI);
   const coil=smooth(t,0,.055)*(1-smooth(t,.19,.255)),drive=smooth(t,.14,.245)*(1-smooth(t,.30,.58));
   const hips=smooth(t,.06,.19)*(1-smooth(t,.30,.72)),air=clamp(jumpHeight/.46,0,1);
   const racketPower=shot==='smash'?1:shot==='slicesmash'?.82:shot==='clear'?.26:.48;
   const braced=supportContact?1:0,plant=1-air;
   const brake=clamp((-loadX*carriedX-loadZ*carriedZ)*1.45,0,1);
   const transferStep=plant*run*(1-lunge);
-  body.position.y=-.043-Math.abs(motion)*.034*transferStep-brake*.033+Math.sin(time*2.2)*.002-ready*.078-splitLoad*.064-lunge*.145-landing*.064;
+  const stepLoad=Math.sin(stride*2-.64)*.5+.5;
+  body.position.y=-.043+hop+bound+toeRise+highReach*.105-(.008+.048*stepLoad+.03*gait.shuffle+.015*gait.retreat)*transferStep
+   -brake*.058+Math.sin(time*2.2)*.002-ready*.078-splitLoad*.078-lowStep*.145+pounce*.043-landing*.064;
   body.position.y+=.048*celebration;
   const waiting=(1-smooth(speed,0,.85))*(1-air)*(1-landing)*(1-celebration)*(1-fist)*(1-lunge)*(1-splitLoad)*(1-overheadReady);
   const readySway=swing===0&&!supportContact?Math.sin(time*2.1+stride)*waiting:0;
-  const weightShift=run*Math.sin(stride),breath=Math.sin(time*2.65)*(1-run*.65);
+  const weightShift=transferStep*Math.sin(stride+.24),breath=Math.sin(time*2.65)*(1-run*.65);
   const impact=contact&&swing>0?1-smooth(Math.abs(swing-.135),.012,.135):0;
   const dip=impact*clamp((1.29-(contact?.[1]??1.29))*.54,0,.46);
   const reachSide=impact*clamp((contact?.[0]??0)+.15,-.95,.95);
-  body.position.x=.018*readySway+.034*weightShift+reachSide*.11+loadX*.22;body.position.y-=dip;
-  body.position.z=.085*lunge+.03*braced-.023*landing+impact*clamp((contact?.[2]??0)*.16,-.07,.15);
-  bones.root.rotation.y=braced*.19-lunge*.18+weightShift*.095+clamp(lateral*.035,-.19,.19)*run+hips*(overhead?.16:.075);
+  body.position.x=.018*readySway+(.048+.026*gait.shuffle)*weightShift+reachSide*.11+loadX*.23+.112*stepTurn;
+  body.position.y-=dip;
+  body.position.z=.093*lunge+.033*loadZ+.03*braced-.023*landing+impact*clamp((contact?.[2]??0)*.16,-.07,.15);
+  bones.root.rotation.y=braced*.19+lunge*.18+.54*stepTurn+weightShift*(.13+.16*gait.cross+.06*gait.retreat)+clamp(lateral*.035,-.19,.19)*run+hips*(overhead?.16:.075);
   if(shot==='smash')bones.root.rotation.y+=.18*through;
-  bones.root.rotation.z=-weightShift*.04-reachSide*.07-loadX*.40;
-  bones.spine05.rotation.x=.037+run*.085+ready*.17+lunge*.22+landing*.105+splitLoad*.10+loadZ+braced*.08;
+  bones.root.rotation.z=-weightShift*.055-reachSide*.07-loadX*.40-.072*stepTurn;
+  bones.spine05.rotation.x=.037+run*(.11-.10*gait.retreat)+ready*.17+lowStep*.22-pounce*.083+brake*.091+landing*.105+splitLoad*.10+loadZ+braced*.08;
   bones.spine05.rotation.y=overhead?power*(-coil*.18+hips*.27):0;
-  bones.spine03.rotation.x=.04+run*.03+lunge*.075+(overhead?power*(-coil*.09+drive*.20):0);
+  bones.spine03.rotation.x=.04+run*.03+lowStep*.075+(overhead?power*(-coil*.09+drive*.20):0);
   bones.spine01.rotation.x=-.025-stroke*.035;
   bones.spine01.rotation.y=overhead?power*(-coil*.44+drive*.54):stroke*(netStroke?.06:.16);
   bones.spine01.rotation.z=overhead?power*(coil*.13-drive*.16):0;
   bones.spine05.rotation.x+=dip*.35+breath*.009;
-  bones.spine03.rotation.y=weightShift*-.092+(overhead?power*(-coil*.15+drive*.19):impact*.105);
+  bones.spine03.rotation.y=weightShift*(-.134-.11*gait.cross)-stepTurn*.26+(overhead?power*(-coil*.15+drive*.19):impact*.105);
   bones.spine03.rotation.z=clamp(-lateral*.018,-.10,.10)-loadX*.55-reachSide*.17+weightShift*.035;
   bones.spine01.rotation.x+=breath*.014+dip*.16;
   bones.spine03.rotation.z-=readySway*.018;
@@ -410,18 +442,17 @@ export function createAthlete(THREE, createRacket,{skinMap=null,mergeGeometries=
    const gazeX=clamp(lookX*.0006,-.002,.002),gazeY=clamp((lookY-1.55)*.0011,-.0015,.0015);
    for(const [part,offset] of [[eye.iris,0],[eye.pupil,0],[eye.glint,-.0018]]){part.position.x=eye.center.x+gazeX+offset;part.position.y=eye.center.y+gazeY+(part===eye.glint?.0021:-.0002);part.visible=blink<.8;}
   }
-  if(velocity.lengthSq()<.01)velocity.set(0,0,1);velocity.normalize();
   if(!impactOnly)for(let i=0;i<2;i++){
-   const side=i?-1:1,suffix=i?'R':'L',cycle=((stride/(Math.PI*2)+i*.5)%1+1)%1,swingPhase=cycle<.5?0:(cycle-.5)*2,u=cycle<.5?cycle*2:swingPhase*swingPhase*(3-2*swingPhase),travel=(cycle<.5?.36-.72*u:-.36+.72*u)*run;
-   const crossed=i===(lateral>0?1:0)?crossStep:0;
-   const stanceX=side*(.157+ready*.11+splitLoad*.065+.027*brake)+velocity.x*travel;
-   const inside=.02-crossed*.34;
-   const x=clamp(stanceX+Math.sign(lateral)*.36*crossed,side<0?-.55:inside,side<0?-inside:.55);
-   const lift=Math.sin(swingPhase*Math.PI)*run;
-   const ideal=vec(x,.064+lift*.143,velocity.z*travel+.012+side*(.038+braced*.104+ready*.096+coil*.18-drive*.11));
-   const strideYaw=clamp(velocity.x*.47*run,-.46,.46);
-   const toe=side*(.105+ready*.067+splitLoad*.052)+(i?-.12:.44)*lunge+strideYaw+braced*.12;
-   if(lunge>.03)ideal.lerp(vec(i?-.22:.19,.064,i?.55:-.29),lunge);
+   const side=i?-1:1,suffix=i?'R':'L',cycle=(stride/(Math.PI*2)+i*.5)%1;
+   const step=courtStep(gait,side,cycle,{ready,brake,split:splitLoad,hop,braced,coil,drive});
+   const finish=lungeStep(side,stepLane,stepHigh);
+   const toe=step.toe+(finish.toe-step.toe)*lunge;
+   const ideal=vec(step.x,step.y,step.z);
+   if(lunge>0){
+    const heel=i?.047*Math.sin(lunge*Math.PI)**2:.026*lunge;
+    ideal.lerp(vec(finish.x,.064,finish.z),lunge);
+    ideal.y+=heel+toeRise;
+   }
    if(jumpHeight>0){
     footPlants[i].reset();
     if(scissor===null)ideal.lerp(vec(side*.21,.064,side*(.22-drive*.34)-.08),air);
@@ -431,18 +462,24 @@ export function createAthlete(THREE, createRacket,{skinMap=null,mergeGeometries=
      ideal.lerp(vec(side*.20,.064+tuck,side*(.25-exchange*.53)-.06),air);
     }
    }
-   const planted=footPlants[i].sample(root.localToWorld(ideal.clone()).toArray(),cycle,!inPlace&&speed>.45&&jumpHeight===0,lunge>.03);
+   const planted=footPlants[i].sample(root.localToWorld(ideal.clone()).toArray(),cycle,!inPlace&&speed>.45&&jumpHeight===0&&toeRise<.012,lunge>.03,gait.stanceEnd);
    const footTarget=root.worldToLocal(vec(...planted));
    limb('upperleg01.'+suffix,footTarget,vec(side*(.192+ready*.06)+Math.sin(toe)*.35,.48,.8));
    const foot=bones['foot.'+suffix];
-   const toePitch=lift*(.39-.66*swingPhase)+air*(.39+side*.12);
-   foot.rotation.set(toePitch,toe,side*air*.075,'YXZ');
+   const toePitch=step.pitch*(1-lunge)+finish.pitch*lunge+air*(.39+side*.12);
+   foot.rotation.set(toePitch,toe,side*air*.075+step.roll*(1-lunge),'YXZ');
    foot.quaternion.premultiply(localRotation(foot.parent,parentQ).invert());
    const localFoot=root.worldToLocal(foot.getWorldPosition(new THREE.Vector3()));soleShadows[i].position.set(localFoot.x,.01-jumpHeight,localFoot.z+.055);soleShadows[i].material.opacity=.58*(1-clamp((localFoot.y+jumpHeight-.064)/.16,0,.97));
   }
   shadow.position.y=.009-jumpHeight;shadow.material.opacity=.4/(1+jumpHeight);
   const hand=vec(-.24-run*.035-motion*run*.035,1.24+ready*.19,.28+Math.cos(stride)*run*.07);
   const pole=vec(-.47,1.08,-.02);
+  const pump=transferStep*(1-stroke)*(1-.64*gait.shuffle);
+  hand.z+=Math.cos(stride)*pump*.128;hand.y+=stepLoad*pump*.054;
+  if(!swing&&pounce>0){
+   hand.lerp(vec(-.35+stepTurn*.22,1.62,.45),pounce);
+   pole.lerp(vec(-.51,1.31,.12),pounce);
+  }
   hand.y+=.28*overheadReady;hand.z-=.22*overheadReady+.10*overheadTurn;
   pole.y+=.24*overheadReady;
   if(braced&&!swing){
@@ -514,8 +551,12 @@ export function createAthlete(THREE, createRacket,{skinMap=null,mergeGeometries=
     hand.y+=.22*through;hand.z+=.105*through;
     hand.z-=.16*opening;bones.spine03.rotation.x+=.11*through;
    }else if(shot==='netkill'){
-    hand.y+=.39*opening-.12*through;hand.z-=.085*through;
-    bones.spine03.rotation.x+=.15*through;
+    const snap=smooth(swing,.125,.204)*(1-smooth(swing,.235,.43));
+    hand.lerp(vec(-.34*side,1.65,.35),opening);
+    hand.lerp(vec(-.11*side,1.30,.61),snap);
+    pole.lerp(vec(-.42*side,1.18,.15),Math.max(opening,snap));
+    netWristRoll+=side*(opening*.31-snap*.43);
+    bones.spine03.rotation.x+=.17*snap-.065*opening;
    }
   }
   const racketY=vec(-.08,.86,.30);
@@ -570,8 +611,10 @@ export function createAthlete(THREE, createRacket,{skinMap=null,mergeGeometries=
   worldWrist.premultiply(new THREE.Quaternion().setFromAxisAngle(racketY,roll));
   if(!impactOnly){
    const balance=vec(.26+stroke*.15-motion*run*.105+drive*.19+landing*.07,1.11+ready*.12+coil*.41+stroke*.12-drive*.17+overheadReady*.24,.24+.105*ready+coil*.31-drive*.25+Math.cos(stride)*run*.075-lunge*.28+overheadReady*.18);
-   balance.x+=.088*lunge+.06*splitLoad;balance.z-=.09*lunge;
-   if(shot==='lift'||netStroke)balance.lerp(vec(.51,1.20,-.24),Math.max(through,lunge*.81));
+   balance.x+=.088*lunge+.06*splitLoad+.14*gait.shuffle*transferStep;
+   balance.z-=.09*lunge+.24*Math.cos(stride)*pump;
+   balance.y+=hop+.063*brake;
+   if(shot==='lift'||netStroke)balance.lerp(vec(.57-stepTurn*.15,1.17+pounce*.21,-.24),Math.max(through,lunge*.81));
    if(shot==='smash')balance.lerp(vec(.26,1.69,.43),opening).lerp(vec(.21,1.02,-.16),through);
    if(shot==='clear')balance.lerp(vec(.53,1.21,-.15),through);
    if(shot==='netcross'||shot==='slicedrop')balance.lerp(vec(.69,1.25,-.24),through);
@@ -643,6 +686,6 @@ export function createAthlete(THREE, createRacket,{skinMap=null,mergeGeometries=
   root.userData.kit=kit.key;
  }
  setKit();
- update();return {root,body,torso,head,legs:[bones['upperleg01.L'],bones['upperleg01.R']],knees:[bones['lowerleg01.L'],bones['lowerleg01.R']],arms:[bones['upperarm01.L'],bones['upperarm01.R']],elbows:[bones['lowerarm01.L'],bones['lowerarm01.R']],wrists:[bones['wrist.L'],bones['wrist.R']],skeleton,meshes,bones,bind,shoes,racket,update,setKit,setFace,wardrobeMaterials:[polo,trousers,jersey,shorts],setWristband,resetFeet:()=>{footPlants.forEach(foot=>foot.reset());ready=0;carriedX=0;carriedZ=0;}};
+ update();return {root,body,torso,head,legs:[bones['upperleg01.L'],bones['upperleg01.R']],knees:[bones['lowerleg01.L'],bones['lowerleg01.R']],arms:[bones['upperarm01.L'],bones['upperarm01.R']],elbows:[bones['lowerarm01.L'],bones['lowerarm01.R']],wrists:[bones['wrist.L'],bones['wrist.R']],skeleton,meshes,bones,bind,shoes,racket,update,setKit,setFace,wardrobeMaterials:[polo,trousers,jersey,shorts],setWristband,resetFeet:()=>{footPlants.forEach(foot=>foot.reset());ready=0;carriedX=0;carriedZ=0;stride=0;stepLane=0;stepHold=0;stepHigh=0;stepLift=0;}};
 }
 

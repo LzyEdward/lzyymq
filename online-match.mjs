@@ -173,7 +173,7 @@ export class OnlineMatch {
     const velocity = courtView(this.ball.vel, seat);
     const input = player.move, assisted = input.assist;
     const speed = Math.hypot(player.vel.x, player.vel.z);
-    const kind=chooseReturn({position,velocity,player:player.pos,speed,jump:player.jump,stamina:player.energy,
+    const kind=chooseReturn({position,velocity,player:player.pos,playerVelocity:player.vel,speed,jump:player.jump,stamina:player.energy,
       assisted,kind:pending.kind,rally:this.rally,aim:pending.target});
     const ticks=contactTicks(kind,this.rally===1);
     const delay=ticks*MATCH_STEP;

@@ -166,7 +166,12 @@ export function opponentStrokeExecution({level,type,target,quality=1,energy=100,
   depth=Math.max(1.4,depth-undercut*2.15);
   up=18-undercut*(10+random()*2.5);
  }
- return {target:{x:target.x+xError,z:depth},fault:null,up};
+ // A rushed block or brush needs extra clearance. Balanced net returns
+ // stay tight, particularly for players with good control at the tape.
+ const low=clamp((1.53-height)/1.10,0,1);
+ const late=type==='net'||type==='netcross'
+  ?clamp((pressure*1.25+low*.68+(1-quality)*.42-.32)*(1.22-.72*level.netSkill),0,1):0;
+ return {target:{x:target.x+xError,z:depth},fault:null,up,late};
 }
 
 // All choices use observed court positions, never the player's pending input.

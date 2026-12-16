@@ -1,6 +1,7 @@
 // One action map is shared by keyboard input and the playable control checks.
 export function keyCommand(code){
  if(code==='Space'||code==='KeyQ')return {action:'jump'};
+ if(code==='Digit0'||code==='Numpad0')return {action:'hit',kind:'netkill'};
  if(code==='KeyI')return {action:'hit',kind:'drive'};
  if(code==='KeyJ')return {action:'hit',kind:'auto'};
  if(code==='KeyK')return {action:'hit',kind:'clear'};
