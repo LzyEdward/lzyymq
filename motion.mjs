@@ -91,11 +91,29 @@ export function swingPose({elapsed=0,kind='clear',contact=null,contactTime=.095,
   follow.position=[at[0]-x+lane*.025,at[1]-y+.025,at[2]-z-.15];
   follow.rotation=[.22,-lane*.14,-lane*.38];
  }
+ // The tape-facing contact stays fixed. Change only the load and release.
+ const side=backhand?-1:1;
+ if(kind==='clear'){
+  prep.position=[side*.38,-.09,-.68];prep.rotation=[-.96,side*.31,-side*.64];
+  follow.position=[side*.09,-.21,-1.02];follow.rotation=[.64,-side*.11,-side*.94];
+ }else if(kind==='smash'){
+  prep.position=[side*.50,-.13,-.64];prep.rotation=[-1.06,side*.26,-side*.94];
+  follow.position=[-side*.17,-.57,-.89];follow.rotation=[1.2,-side*.27,-side*1.43];
+ }else if(kind==='drive'){
+  prep.position=[side*.47,-.27,-.79];prep.rotation=[-.05,side*.64,-side*.18];
+  follow.position=[-side*.04,-.27,-1.02];follow.rotation=[.16,-side*.56,-side*.37];
+ }else if(kind==='slicedrop'||kind==='slicesmash'){
+  prep.position=[side*.34,-.16,-.70];prep.rotation=[-.77,side*.51,-side*.77];
+  follow.position[0]=side*(kind==='slicedrop'?-.29:-.24);follow.rotation[1]=-side*.69;follow.rotation[2]*=side;
+ }else if(kind==='drop'){
+  prep.position[0]*=side;prep.rotation[2]*=side;
+  follow.position=[side*.23,-.23,-.98];follow.rotation=[.36,side*.13,-side*.34];
+ }
  if(power>.8){follow.position[1]-=.055;follow.rotation[0]+=.14;}
  const prepTime=contactTime<.07?Math.max(.012,contactTime*.48):.048;
  const hitTime=Math.max(prepTime+.01,contactTime);
  const recovery=strokeTiming(kind).recovery;
- const followTime=Math.max(hitTime+.065,recovery*.56-power*.012),recoverTime=Math.max(followTime+.12,recovery);
+ const followTime=Math.max(hitTime+.065,recovery*.56-power*.012),recoverTime=Math.max(followTime+.085,recovery);
  const keys=[[0,idle],[prepTime,prep],[hitTime,hit],[followTime,follow],[recoverTime,idle]];
  const momentum=kind==='smash'||kind==='slicesmash'||kind==='netkill'?.9:kind==='drop'||kind==='slicedrop'?.48:netPlay?.56:.72;
  for(let i=1;i<keys.length;i++)if(elapsed<=keys[i][0])return {position:keyCurve(keys,i,elapsed,'position',momentum),rotation:keyCurve(keys,i,elapsed,'rotation',momentum)};
@@ -103,7 +121,7 @@ export function swingPose({elapsed=0,kind='clear',contact=null,contactTime=.095,
 }
 
 export function moveVelocity(current,desired,dt){
- const reversal=current*desired<0,rate=desired===0?32:reversal?30:23;
+ const reversal=current*desired<0,rate=desired===0?44:reversal?46:31;
  return current+(desired-current)*(1-Math.exp(-rate*Math.max(0,dt)));
 }
 

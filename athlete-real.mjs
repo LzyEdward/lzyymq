@@ -1,3 +1,4 @@
+import {paintBadge} from './festival-kits.mjs';
 import {matchKit,hairCutOffset} from './match-kit.mjs';
 import * as data from './assets/athlete-data.mjs';
 import {FootPlant} from './footwork.mjs';
@@ -6,7 +7,7 @@ import {necklineDistances} from './garment-surfaces.mjs';
 import {shortHairProfile,HAIRLINE_GLSL} from './hair-surface.mjs';
 import {createPortraitHead,createPortraitNeck} from './portrait-head.mjs';
 import {gripRig,fitCourtGrip,smoothCourtHands} from './grip-rig.mjs';
-import {schoolPolo,schoolTrousers,extendTrackPants} from './school-uniform.mjs';
+import {schoolPolo,schoolTrousers,extendTrackPants,tailoredCollar} from './school-uniform.mjs';
 
 // A continuous CC0 anatomical mesh, 48-bone skin, and two-bone limb IK.
 export function createAthlete(THREE, createRacket,{skinMap=null,mergeGeometries=null,portraitMap=null,uniformMap=null}={}) {
@@ -25,11 +26,15 @@ export function createAthlete(THREE, createRacket,{skinMap=null,mergeGeometries=
  const printCanvas=document.createElement('canvas');printCanvas.width=512;printCanvas.height=256;
  const printContext=printCanvas.getContext('2d'),printMap=new THREE.CanvasTexture(printCanvas);
  printMap.colorSpace=THREE.SRGBColorSpace;printMap.anisotropy=4;
+ const badge=document.createElement('canvas');badge.width=badge.height=384;
+ const badgeMap=new THREE.CanvasTexture(badge),badgeInk=badge.getContext('2d');
+ badgeMap.colorSpace=THREE.SRGBColorSpace;badgeMap.anisotropy=4;
  const printPattern={value:0},sleeveTone={value:new THREE.Color()};
  jersey.onBeforeCompile=shader=>{
+  shader.uniforms.uBadge={value:badgeMap};
   shader.uniforms.uCollarColor={value:trim.color};shader.uniforms.uKitPattern=printPattern;shader.uniforms.uSleeve=sleeveTone;shader.uniforms.uBackPrint={value:printMap};
   shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vCloth;\nattribute float necklineDistance;\nvarying float vNeckline;').replace('#include <begin_vertex>','#include <begin_vertex>\nvCloth=position;\nvNeckline=necklineDistance;');
-  shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vCloth;\nvarying float vNeckline;\nuniform vec3 uCollarColor;\nuniform float uKitPattern;\nuniform vec3 uSleeve;\nuniform sampler2D uBackPrint;').replace('#include <color_fragment>',`#include <color_fragment>
+  shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vCloth;\nvarying float vNeckline;\nuniform vec3 uCollarColor;\nuniform float uKitPattern;\nuniform vec3 uSleeve;\nuniform sampler2D uBackPrint;uniform sampler2D uBadge;').replace('#include <color_fragment>',`#include <color_fragment>
    float panel=smoothstep(.163,.195,abs(vCloth.x))*(1.-smoothstep(1.25,1.34,vCloth.y))*smoothstep(.99,1.045,vCloth.y);
    float hem=1.-smoothstep(.003,.010,abs(vCloth.y-.992));
    float cuff=smoothstep(.22,.25,abs(vCloth.x))*(1.-smoothstep(.002,.008,abs(vCloth.y-1.316)));
@@ -49,6 +54,17 @@ export function createAthlete(THREE, createRacket,{skinMap=null,mergeGeometries=
    diffuseColor.rgb=mix(diffuseColor.rgb,uCollarColor,graphic*(.30+.26*front));
    float stripe=1.-smoothstep(.002,.004,abs(slant-1.246));
    diffuseColor.rgb=mix(diffuseColor.rgb,uCollarColor,stripe*.77*front);
+   if(uKitPattern>3.5){
+    float lane=abs(vCloth.y-1.19)-.24*abs(vCloth.x);
+    float signal=1.-smoothstep(.019,.023,abs(lane-.013));
+    vec2 dotGrid=fract(vCloth.xy*15.)-.5;
+    float spots=1.-smoothstep(.17,.22,length(dotGrid));
+    float stripeField=1.-smoothstep(.24,.27,abs(fract(vCloth.y*11.)-.5));
+    float printArea=1.-smoothstep(1.17,1.29,vCloth.y);
+    float pattern=uKitPattern<4.5?spots:uKitPattern<5.5?signal:uKitPattern<6.5?stripeField:chevron;
+    diffuseColor.rgb=mix(diffuse,uCollarColor,max(raglan*.9,pattern*printArea*.70));
+    diffuseColor.rgb=mix(diffuseColor.rgb,uCollarColor,max(hem,cuff));
+   }
    vec2 printUv=vec2(.5-vCloth.x/.32,(vCloth.y-1.24)/.145);
    if(vCloth.z<-.035&&all(greaterThanEqual(printUv,vec2(0.)))&&all(lessThanEqual(printUv,vec2(1.)))){
     vec4 ink=texture2D(uBackPrint,printUv);diffuseColor.rgb=mix(diffuseColor.rgb,ink.rgb,ink.a);
@@ -59,6 +75,12 @@ export function createAthlete(THREE, createRacket,{skinMap=null,mergeGeometries=
    }
    float seam=1.-smoothstep(.001,.0025,abs(vCloth.y-1.388+abs(vCloth.x)*.13));
    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.12,.38,.37),seam*.28);
+   if(uKitPattern>3.5&&front>.65){
+    vec2 badgeUV=vec2(.5+vCloth.x/.192,(vCloth.y-1.175)/.201);
+    if(all(greaterThanEqual(badgeUV,vec2(0.)))&&all(lessThanEqual(badgeUV,vec2(1.)))){
+     vec4 crest=texture2D(uBadge,badgeUV);diffuseColor.rgb=mix(diffuseColor.rgb,crest.rgb,crest.a);
+    }
+   }
    float sideFold=sin(vCloth.y*112.+abs(vCloth.x)*27.)*sin(vCloth.y*61.-vCloth.x*18.);
    float foldMask=smoothstep(.99,1.03,vCloth.y)*(1.-smoothstep(1.24,1.39,vCloth.y))*smoothstep(.025,.15,abs(vCloth.x));
    diffuseColor.rgb*=1.+sideFold*.023*foldMask;
@@ -69,8 +91,16 @@ export function createAthlete(THREE, createRacket,{skinMap=null,mergeGeometries=
    diffuseColor.rgb=mix(diffuseColor.rgb,uCollarColor*(.94+rib*.035),collar);
   `);
  };
- jersey.customProgramCacheKey=()=> 'match-jersey-print-v6';
+ jersey.customProgramCacheKey=()=> 'match-jersey-print-v7';
  const shorts=new THREE.MeshPhysicalMaterial({color:'#1c343c',roughness:.9,bumpMap:weave,bumpScale:.001,sheen:.4});
+ shorts.onBeforeCompile=shader=>{
+  shader.uniforms.uTrim={value:trim.color};
+  shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vShorts;').replace('#include <begin_vertex>','#include <begin_vertex>\nvShorts=position;');
+  shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nuniform vec3 uTrim;varying vec3 vShorts;').replace('#include <color_fragment>',`#include <color_fragment>
+   float tape=smoothstep(.17,.184,abs(vShorts.x))*(1.-smoothstep(.013,.018,abs(vShorts.z-.024)));
+   float hem=1.-smoothstep(.005,.008,abs(vShorts.y-.666));
+   diffuseColor.rgb=mix(diffuseColor.rgb,uTrim,max(tape,hem*.8));`);
+ };
  const hairGrain=grain(64);hairGrain.repeat.set(70,70);
  const sock=new THREE.MeshStandardMaterial({color:'#dedfd4',roughness:.95,bumpMap:weave,bumpScale:.0006}),hair=new THREE.MeshPhysicalMaterial({color:'#111713',roughness:.83,bumpMap:hairGrain,bumpScale:.00012,sheen:.18});
  hair.onBeforeCompile=shader=>{
@@ -94,16 +124,25 @@ export function createAthlete(THREE, createRacket,{skinMap=null,mergeGeometries=
  const allNormals=new THREE.Float32BufferAttribute(data.normals,3);
  function skinMesh(indices,material){const g=geometry(indices);g.setAttribute('normal',allNormals.clone());const m=new THREE.SkinnedMesh(g,material);m.castShadow=m.receiveShadow=true;m.frustumCulled=false;body.add(m);m.bind(skeleton);meshes.push(m);return m;}
  let skinIndices=data.indices0;
+ const completeSkin=[];
  if(portraitMap){
   skinIndices=[];
   for(let i=0;i<data.indices0.length;i+=3){
    const triangle=data.indices0.slice(i,i+3);
-   if(triangle.some(id=>data.positions[id*3+1]<1.48)&&(!uniformMap||triangle.some(id=>data.positions[id*3+1]>.68)))skinIndices.push(...triangle);
+   if(triangle.some(id=>data.positions[id*3+1]<1.48)){
+    completeSkin.push(...triangle);
+    if(!uniformMap||triangle.some(id=>data.positions[id*3+1]>.68))skinIndices.push(...triangle);
+   }
   }
  }
  const torso=skinMesh(data.indices1,uniformMap?schoolPolo(THREE,uniformMap,weave):jersey),anatomySkin=skinMesh(skinIndices,skin);
  const bottoms=skinMesh(data.indices2,uniformMap?schoolTrousers(THREE,weave):shorts);
+ const polo=torso.material,trousers=bottoms.material,schoolSkin=anatomySkin.geometry.index;
+ let legSkin,shortGeometry,socks,collar,portrait;
  if(uniformMap){
+  legSkin=portraitMap?new THREE.Uint16BufferAttribute(completeSkin,1):schoolSkin;
+  shortGeometry=bottoms.geometry.clone();
+  socks=skinMesh(data.indices3,sock);
   bottoms.geometry.userData.joints=Object.fromEntries(data.bones.map((bone,i)=>[bone.name,i]));
   extendTrackPants(THREE,bottoms.geometry);
  }else skinMesh(data.indices3,sock);
@@ -124,12 +163,15 @@ export function createAthlete(THREE, createRacket,{skinMap=null,mergeGeometries=
   if(uniformMap&&y<1.32){
    const ease=1-THREE.MathUtils.smoothstep(y,1.10,1.32);
    cloth.setX(i,x*(1+.085*ease));
-   cloth.setZ(i,cloth.getZ(i)*(1+.14*ease));
+   // Light knit hangs clear of the waistband in rotation.
+   const ridge=Math.sin(y*102+x*11)*.0017+Math.sin(y*61-x*22)*.0024;
+   cloth.setZ(i,cloth.getZ(i)*(1+.19*ease)+Math.sign(z)*ridge*ease);
    cloth.setY(i,cloth.getY(i)-.025*ease);
   }
  }
  // Average normals across coincident UV vertices. Recomputing each UV island
  // separately produced a comb-like rim along the neckline under grazing light.
+ const longGeometry=bottoms.geometry;
  const smoothCloth=torso.geometry.clone();smoothCloth.computeVertexNormals();
  const clothNormals=torso.geometry.attributes.normal,normalGroups=new Map(),clothKeys=new Map();
  for(const i of new Set(data.indices1)){
@@ -143,10 +185,21 @@ export function createAthlete(THREE, createRacket,{skinMap=null,mergeGeometries=
  function add(geo,mat,parent=body){const m=new THREE.Mesh(geo,mat);m.castShadow=m.receiveShadow=true;parent.add(m);return m;}
  const adjustHair=portraitMap?null:createStandardHead();
  if(portraitMap){
-  head.add(createPortraitHead(THREE,portraitMap,bind.head));
+  portrait=createPortraitHead(THREE,portraitMap,bind.head);
+  head.add(portrait);
   const neck=createPortraitNeck(THREE,torso,skeleton.bones.indexOf(bones.neck01),skeleton.bones.indexOf(head));
   body.add(neck);neck.bind(skeleton);neck.frustumCulled=false;neck.castShadow=true;meshes.push(neck);
  }
+ if(uniformMap){
+  collar=tailoredCollar(THREE,torso);
+  body.add(collar);collar.bind(skeleton);meshes.push(collar);
+ }
+ function setFace(texture=null){
+  if(!portrait)return;
+  portrait.userData.selectFace(texture||portraitMap,!!texture);
+  portrait.userData.headset(!texture&&schoolKit(root.userData.kit));
+ }
+ function schoolKit(key){return key==='custom'||key==='linNan'||key==='linZhiyuan';}
  function createStandardHead(){
  const scalp=[];
  for(let i=0;i<data.indices0.length;i+=3){const vs=data.indices0.slice(i,i+3),y=vs.reduce((s,v)=>s+data.positions[v*3+1]/3,0);if(y>1.66)scalp.push(...vs);}
@@ -266,27 +319,47 @@ export function createAthlete(THREE, createRacket,{skinMap=null,mergeGeometries=
  if(sc.createRadialGradient){const gradient=sc.createRadialGradient(32,32,1,32,32,32);gradient.addColorStop(0,'#0009');gradient.addColorStop(1,'#0000');sc.fillStyle=gradient;sc.fillRect(0,0,64,64);}
  const shadowMap=new THREE.CanvasTexture(shadowCanvas),shadow=add(new THREE.PlaneGeometry(.95,.75),new THREE.MeshBasicMaterial({map:shadowMap,transparent:true,opacity:.4,depthWrite:false}),root);shadow.rotation.x=-Math.PI/2;shadow.position.y=.009;shadow.castShadow=false;
  const soleShadows=['L','R'].map(()=>{const m=add(new THREE.PlaneGeometry(.22,.38),new THREE.MeshBasicMaterial({map:shadowMap,transparent:true,opacity:.58,depthWrite:false}),root);m.rotation.x=-Math.PI/2;m.position.y=.01;m.castShadow=false;return m;});
+ // Solve in unscaled model space. World-space lengths deform the legs of
+ // taller athletes and cause the feet to slide as they turn.
  const parentQ=new THREE.Quaternion(),a=vec(),b=vec(),c=vec(),d=vec(),e=vec(),rest={};
- for(const name of ['upperarm01','upperleg01'])for(const s of ['L','R']){const upper=name+'.'+s,lower=(name==='upperarm01'?'lowerarm01':'lowerleg01')+'.'+s,end=(name==='upperarm01'?'wrist':'foot')+'.'+s;rest[upper]={lower,end,v1:bind[lower].clone().sub(bind[upper]),v2:bind[end].clone().sub(bind[lower])};}
- function limb(name,target,pole){
-  const upper=bones[name],r=rest[name],lower=bones[r.lower];body.updateWorldMatrix(true,true);
-  const origin=upper.getWorldPosition(a),end=root.localToWorld(target.clone()),direction=b.copy(end).sub(origin),L1=r.v1.length(),L2=r.v2.length(),distance=clamp(direction.length(),Math.abs(L1-L2)+.005,L1+L2-.003);direction.normalize();
-  const poleWorld=root.localToWorld(pole.clone()).sub(origin),bend=c.copy(poleWorld).addScaledVector(direction,-poleWorld.dot(direction)).normalize();
-  const along=(L1*L1+distance*distance-L2*L2)/(2*distance),height=Math.sqrt(Math.max(0,L1*L1-along*along)),joint=d.copy(origin).addScaledVector(direction,along).addScaledVector(bend,height);
-  const v1=e.copy(joint).sub(origin).normalize();upper.parent.getWorldQuaternion(parentQ);v1.applyQuaternion(parentQ.invert());upper.quaternion.setFromUnitVectors(r.v1.clone().normalize(),v1);
-  upper.updateWorldMatrix(true,true);const v2=end.copy(origin).addScaledVector(direction,distance).sub(joint).normalize();upper.getWorldQuaternion(parentQ);v2.applyQuaternion(parentQ.invert());lower.quaternion.setFromUnitVectors(r.v2.clone().normalize(),v2);
+ for(const name of ['upperarm01','upperleg01'])for(const s of ['L','R']){
+  const upper=name+'.'+s,lower=(name==='upperarm01'?'lowerarm01':'lowerleg01')+'.'+s,end=(name==='upperarm01'?'wrist':'foot')+'.'+s;
+  const v1=bind[lower].clone().sub(bind[upper]),v2=bind[end].clone().sub(bind[lower]);
+  rest[upper]={lower,L1:v1.length(),L2:v2.length(),u:v1.normalize(),v:v2.normalize()};
  }
+ function localRotation(bone,out){
+  out.identity();
+  for(let p=bone;p&&p!==root;p=p.parent)out.premultiply(p.quaternion);
+  return out;
+ }
+ function limb(name,target,pole){
+  const upper=bones[name],{lower,L1,L2,u,v}=rest[name];
+  const origin=root.worldToLocal(upper.getWorldPosition(a));
+  const direction=b.copy(target).sub(origin);
+  const distance=clamp(direction.length(),Math.abs(L1-L2)+.005,L1+L2-.003);
+  direction.normalize();
+  const bend=c.copy(pole).sub(origin);
+  bend.addScaledVector(direction,-bend.dot(direction)).normalize();
+  const along=(L1*L1+distance*distance-L2*L2)/(2*distance);
+  const joint=d.copy(direction).multiplyScalar(along).addScaledVector(bend,Math.sqrt(Math.max(0,L1*L1-along*along)));
+  const inv=localRotation(upper.parent,parentQ).invert();
+  upper.quaternion.setFromUnitVectors(u,e.copy(joint).normalize().applyQuaternion(inv));
+  inv.premultiply(inverseUpper.copy(upper.quaternion).invert());
+  bones[lower].quaternion.setFromUnitVectors(v,direction.multiplyScalar(distance).sub(joint).normalize().applyQuaternion(inv));
+ }
+ const inverseUpper=new THREE.Quaternion();
  let stride=0,ready=0,carriedX=0,carriedZ=0;const footPlants=[new FootPlant(),new FootPlant()];
  const smooth=(t,lo,hi)=>{const u=clamp((t-lo)/(hi-lo),0,1);return u*u*(3-2*u);};
- function update({speed=0,dt=1/60,time=0,swing=0,lateral=0,forward=0,shot='clear',anticipation=0,lookY=1.5,lookX=0,split=0,crossover=false,contact=null,lunge=0,netVariant='',supportContact=null,jumpHeight=0,landing=0,scissor=null,celebration=0,fist=0,overheadReady=0,overheadTurn=0,impactOnly=false}={}){
+ function update({speed=0,dt=1/60,time=0,swing=0,lateral=0,forward=0,shot='clear',anticipation=0,lookY=1.5,lookX=0,split=0,crossover=false,contact=null,lunge=0,netVariant='',supportContact=null,jumpHeight=0,landing=0,scissor=null,celebration=0,fist=0,overheadReady=0,overheadTurn=0,inPlace=false,impactOnly=false}={}){
   // The callers supply court-space velocity. Lean, crossover and feet
   // must all use the same body frame, including when facing the far baseline.
   const velocity=vec(lateral,0,forward);
-  root.getWorldQuaternion(parentQ);velocity.applyQuaternion(parentQ.invert());
+  velocity.applyQuaternion(parentQ.copy(root.quaternion).invert());
   lateral=velocity.x;forward=velocity.z;
   const transfer=1-Math.exp(-9*dt);
   carriedX+=(lateral-carriedX)*transfer;carriedZ+=(forward-carriedZ)*transfer;
   const loadX=clamp((lateral-carriedX)*.055,-.14,.14),loadZ=clamp((forward-carriedZ)*.05,-.12,.12);
+  const through=smooth(swing,.135,.237)*(1-smooth(swing,.295,.51));
   const splitLoad=Math.sin(clamp(split,0,1)*Math.PI);
   lunge=clamp(lunge,0,1);const netStroke=['net','netcross','push','netkill'].includes(shot),crossStep=clamp(Number(crossover),0,1)*smooth(Math.abs(lateral),.2,1.2);
   const overhead=['smash','slicesmash','clear','drop','slicedrop'].includes(shot),under=shot==='lift'||shot==='serve';
@@ -297,7 +370,10 @@ export function createAthlete(THREE, createRacket,{skinMap=null,mergeGeometries=
   const coil=smooth(t,0,.055)*(1-smooth(t,.19,.255)),drive=smooth(t,.14,.245)*(1-smooth(t,.30,.58));
   const hips=smooth(t,.06,.19)*(1-smooth(t,.30,.72)),air=clamp(jumpHeight/.46,0,1);
   const racketPower=shot==='smash'?1:shot==='slicesmash'?.82:shot==='clear'?.26:.48;
-  body.position.y=-.055-Math.abs(motion)*.022*run+Math.sin(time*2.2)*.002-ready*.035-splitLoad*.052-lunge*.145-landing*.064;
+  const braced=supportContact?1:0,plant=1-air;
+  const brake=clamp((-loadX*carriedX-loadZ*carriedZ)*1.45,0,1);
+  const transferStep=plant*run*(1-lunge);
+  body.position.y=-.043-Math.abs(motion)*.034*transferStep-brake*.033+Math.sin(time*2.2)*.002-ready*.078-splitLoad*.064-lunge*.145-landing*.064;
   body.position.y+=.048*celebration;
   const waiting=(1-smooth(speed,0,.85))*(1-air)*(1-landing)*(1-celebration)*(1-fist)*(1-lunge)*(1-splitLoad)*(1-overheadReady);
   const readySway=swing===0&&!supportContact?Math.sin(time*2.1+stride)*waiting:0;
@@ -306,10 +382,11 @@ export function createAthlete(THREE, createRacket,{skinMap=null,mergeGeometries=
   const dip=impact*clamp((1.29-(contact?.[1]??1.29))*.54,0,.46);
   const reachSide=impact*clamp((contact?.[0]??0)+.15,-.95,.95);
   body.position.x=.018*readySway+.034*weightShift+reachSide*.11+loadX*.22;body.position.y-=dip;
-  body.position.z=impact*clamp((contact?.[2]??0)*.16,-.07,.15);
-  bones.root.rotation.y=weightShift*.095+clamp(lateral*.035,-.19,.19)*run+hips*(overhead?.16:.075);
+  body.position.z=.085*lunge+.03*braced-.023*landing+impact*clamp((contact?.[2]??0)*.16,-.07,.15);
+  bones.root.rotation.y=braced*.19-lunge*.18+weightShift*.095+clamp(lateral*.035,-.19,.19)*run+hips*(overhead?.16:.075);
+  if(shot==='smash')bones.root.rotation.y+=.18*through;
   bones.root.rotation.z=-weightShift*.04-reachSide*.07-loadX*.40;
-  bones.spine05.rotation.x=.035+run*.075+ready*.075+lunge*.16+landing*.075+splitLoad*.08+loadZ;
+  bones.spine05.rotation.x=.037+run*.085+ready*.17+lunge*.22+landing*.105+splitLoad*.10+loadZ+braced*.08;
   bones.spine05.rotation.y=overhead?power*(-coil*.18+hips*.27):0;
   bones.spine03.rotation.x=.04+run*.03+lunge*.075+(overhead?power*(-coil*.09+drive*.20):0);
   bones.spine01.rotation.x=-.025-stroke*.035;
@@ -322,8 +399,12 @@ export function createAthlete(THREE, createRacket,{skinMap=null,mergeGeometries=
   bones.spine03.rotation.z-=readySway*.018;
   bones.spine01.rotation.y+=readySway*.033;
   bones.spine03.rotation.y-=overheadTurn*.32+overheadReady*.12;
-  head.rotation.x=clamp((1.55-lookY)*.20,-.58,.32);head.rotation.y=clamp(lookX*.11,-.36,.36);root.updateWorldMatrix(true,true);
+  // Counter-rotate the neck while the trunk coils. Keep the gaze on the shuttle.
+  bones.neck01.rotation.set(-.48*(bones.spine05.rotation.x+bones.spine03.rotation.x),-.41*(bones.spine03.rotation.y+bones.spine01.rotation.y),-.48*bones.spine03.rotation.z);
+  head.rotation.x=clamp((1.55-lookY)*.20,-.58,.32);
+  head.rotation.y=clamp(lookX*.11-bones.root.rotation.y*.53,-.46,.46);
   const blinkPhase=(time+1.7)%4.6,blink=blinkPhase<.15?Math.sin(blinkPhase/.15*Math.PI):0;
+  if(portrait&&!impactOnly)portrait.userData.blink.value=blink;
   if(!impactOnly)for(const eye of eyes){
    eye.white.scale.y=.006*(1-blink*.94);eye.iris.scale.y=.0049*(1-blink*.94);eye.pupil.scale.y=.0024*(1-blink*.94);
    const gazeX=clamp(lookX*.0006,-.002,.002),gazeY=clamp((lookY-1.55)*.0011,-.0015,.0015);
@@ -333,10 +414,13 @@ export function createAthlete(THREE, createRacket,{skinMap=null,mergeGeometries=
   if(!impactOnly)for(let i=0;i<2;i++){
    const side=i?-1:1,suffix=i?'R':'L',cycle=((stride/(Math.PI*2)+i*.5)%1+1)%1,swingPhase=cycle<.5?0:(cycle-.5)*2,u=cycle<.5?cycle*2:swingPhase*swingPhase*(3-2*swingPhase),travel=(cycle<.5?.36-.72*u:-.36+.72*u)*run;
    const crossed=i===(lateral>0?1:0)?crossStep:0;
-   const stanceX=side*(.17+anticipation*.025+splitLoad*.038)+velocity.x*travel;
+   const stanceX=side*(.157+ready*.11+splitLoad*.065+.027*brake)+velocity.x*travel;
    const inside=.02-crossed*.34;
    const x=clamp(stanceX+Math.sign(lateral)*.36*crossed,side<0?-.55:inside,side<0?-inside:.55);
-   const ideal=vec(x,.064+Math.sin(swingPhase*Math.PI)*.13*run,velocity.z*travel+.012+side*(ready*.06+coil*.18-drive*.11));
+   const lift=Math.sin(swingPhase*Math.PI)*run;
+   const ideal=vec(x,.064+lift*.143,velocity.z*travel+.012+side*(.038+braced*.104+ready*.096+coil*.18-drive*.11));
+   const strideYaw=clamp(velocity.x*.47*run,-.46,.46);
+   const toe=side*(.105+ready*.067+splitLoad*.052)+(i?-.12:.44)*lunge+strideYaw+braced*.12;
    if(lunge>.03)ideal.lerp(vec(i?-.22:.19,.064,i?.55:-.29),lunge);
    if(jumpHeight>0){
     footPlants[i].reset();
@@ -347,17 +431,24 @@ export function createAthlete(THREE, createRacket,{skinMap=null,mergeGeometries=
      ideal.lerp(vec(side*.20,.064+tuck,side*(.25-exchange*.53)-.06),air);
     }
    }
-   const planted=footPlants[i].sample(root.localToWorld(ideal.clone()).toArray(),cycle,speed>.45&&jumpHeight===0,lunge>.03);
+   const planted=footPlants[i].sample(root.localToWorld(ideal.clone()).toArray(),cycle,!inPlace&&speed>.45&&jumpHeight===0,lunge>.03);
    const footTarget=root.worldToLocal(vec(...planted));
-   limb('upperleg01.'+suffix,footTarget,vec(side*.17+velocity.x*.1,.48,.8));
-   const foot=bones['foot.'+suffix];foot.parent.getWorldQuaternion(parentQ);const desired=new THREE.Quaternion();root.getWorldQuaternion(desired);foot.quaternion.copy(parentQ.invert().multiply(desired));
-   const localFoot=root.worldToLocal(foot.getWorldPosition(new THREE.Vector3()));soleShadows[i].position.set(localFoot.x,.01-jumpHeight,localFoot.z+.055);soleShadows[i].material.opacity=.58*(1-clamp((localFoot.y-.064)/.13,0,.9));
+   limb('upperleg01.'+suffix,footTarget,vec(side*(.192+ready*.06)+Math.sin(toe)*.35,.48,.8));
+   const foot=bones['foot.'+suffix];
+   const toePitch=lift*(.39-.66*swingPhase)+air*(.39+side*.12);
+   foot.rotation.set(toePitch,toe,side*air*.075,'YXZ');
+   foot.quaternion.premultiply(localRotation(foot.parent,parentQ).invert());
+   const localFoot=root.worldToLocal(foot.getWorldPosition(new THREE.Vector3()));soleShadows[i].position.set(localFoot.x,.01-jumpHeight,localFoot.z+.055);soleShadows[i].material.opacity=.58*(1-clamp((localFoot.y+jumpHeight-.064)/.16,0,.97));
   }
   shadow.position.y=.009-jumpHeight;shadow.material.opacity=.4/(1+jumpHeight);
   const hand=vec(-.24-run*.035-motion*run*.035,1.24+ready*.19,.28+Math.cos(stride)*run*.07);
   const pole=vec(-.47,1.08,-.02);
   hand.y+=.28*overheadReady;hand.z-=.22*overheadReady+.10*overheadTurn;
   pole.y+=.24*overheadReady;
+  if(braced&&!swing){
+   hand.lerp(vec(-.268,1.009,.348),.94);
+   pole.lerp(vec(-.46,1.193,-.035),.72);
+  }
   if(overhead){
    const load=smooth(t,0,.14),extend=smooth(t,.13,.245),follow=smooth(t,.255,.53),recover=smooth(t,.55,1);
    const swingHand=vec(-.32,1.63,-.27).lerp(vec(-.28,1.86,.16),extend)
@@ -369,9 +460,39 @@ export function createAthlete(THREE, createRacket,{skinMap=null,mergeGeometries=
   }else{
    hand.lerp(vec(-.29+stroke*.45,1.29+stroke*.08,.22+stroke*.32),stroke);
   }
-  if(['slicesmash','slicedrop'].includes(shot)&&swing>0){bones.spine03.rotation.y+=stroke*.22;hand.x-=stroke*.13;pole.x-=stroke*.10;}
+  // Racket-side local X is negative. Let the hips lead the arm, and
+  // release each stroke to a different finish after the same IK contact.
+  const cutRoll=smooth(swing,.092,.169)*(1-smooth(swing,.214,.36));
+  const opening=smooth(swing,0,.073)*(1-smooth(swing,.088,.135));
+  if(overhead&&swing>0){
+   if(shot==='clear'){
+    hand.lerp(vec(-.19,1.69,.54),through);pole.y+=.24*through;
+    bones.spine03.rotation.x-=.16*through;bones.spine01.rotation.z+=.13*through;
+   }else if(shot==='drop'){
+    hand.lerp(vec(-.35,1.46,.59),through);pole.y-=.12*through;
+    bones.spine03.rotation.y-=.12*through;
+   }else if(shot==='smash'){
+    bones.spine03.rotation.x+=.18*through;hand.y-=.11*through;
+   }else {
+    const cut=shot==='slicedrop';
+    bones.spine03.rotation.y+=cutRoll*(cut?.24:.32);
+    bones.spine01.rotation.z-=through*(cut?.15:.22);
+    hand.lerp(vec(cut?.28:.36,cut?1.48:1.12,.45),through);
+    pole.x-=opening*.14;
+   }
+  }
   let netWristRoll=0;
   const backhand=contact&&Math.abs(contact[0])>.16?contact[0]>0:netVariant.includes('反手');
+  const side=backhand?-1:1;
+  if(shot==='drive'&&swing>0){
+   // Elbow leads a compact forehand or backhand at chest height.
+   hand.lerp(vec(-side*.54,1.26,.16),opening);
+   hand.lerp(vec(side*.28,1.32,.55),through);
+   pole.lerp(vec(-side*.50,1.08,.05),stroke);
+   bones.spine03.rotation.y+=side*(through*.31-opening*.19);
+   bones.spine05.rotation.x+=.095*stroke;
+   netWristRoll=side*(through*.31-opening*.39);
+  }
   const cross=shot==='netcross'||netVariant.includes('对角'),push=shot==='push'||shot==='netkill'||netVariant.includes('推')||netVariant.includes('扑'),brush=shot==='net'&&netVariant.includes('搓');
   if(netStroke&&swing>0){
    const handSide=backhand?-1:1;
@@ -386,12 +507,39 @@ export function createAthlete(THREE, createRacket,{skinMap=null,mergeGeometries=
    hand.lerp(vec((backhand?.12:-.25)+stroke*((backhand?-.18:.09)+crossReach)+brushSnap*(brush?.085:0),.99-lunge*.08+stroke*.08,.40+lunge*.12+stroke*attackDrive),reach);
    pole.lerp(vec(backhand?.42:cross?-.28:-.56,.76,.08),reach);
    netWristRoll=handSide*(cross?turn*.39:brush?brushSnap*.26:push?-stroke*.09:0);
+   if(shot==='netcross'){
+    hand.x+=side*.22*through;hand.z-=.07*through;
+    bones.spine03.rotation.y+=side*.17*through;
+   }else if(shot==='push'){
+    hand.y+=.22*through;hand.z+=.105*through;
+    hand.z-=.16*opening;bones.spine03.rotation.x+=.11*through;
+   }else if(shot==='netkill'){
+    hand.y+=.39*opening-.12*through;hand.z-=.085*through;
+    bones.spine03.rotation.x+=.15*through;
+   }
   }
   const racketY=vec(-.08,.86,.30);
+  if(braced&&!swing)racketY.set(.83,.24,.51);
+  if(shot==='lift'&&swing>0){
+   hand.y-=opening*.22;hand.lerp(vec(-.21,1.52,.53),through);
+   racketY.lerp(vec(-.16,-.76,.67),opening).lerp(vec(.15,.79,.62),through);
+  }
   if(netStroke){
    racketY.lerp(vec(-.06+stroke*(backhand?-1:1)*(cross?.27:push?.32:brush?.04:.14),.29+stroke*(shot==='netkill'?.2:push?.27:brush?-.035:.09),.96),smooth(t,0,.15)*(1-smooth(t,.58,1)));
   }else if(overhead){
    racketY.add(vec(-coil*.38+drive*.94*racketPower,-drive*1.06*racketPower,-coil*.72+drive*.57*racketPower));
+  }
+  if(swing>0){
+   if(shot==='drive')racketY.lerp(vec(side*(through-.60*opening),.28,.81),smooth(swing,0,.06)*(1-smooth(swing,.28,.52)));
+   if(shot==='clear')racketY.lerp(vec(.38,.65,.71),through);
+   if(shot==='drop')racketY.lerp(vec(-.18,.38,.92),through);
+   if(shot==='smash')racketY.lerp(vec(.64,-.69,.35),through);
+   if(shot==='slicesmash'||shot==='slicedrop'){
+    const soft=shot==='slicedrop';
+    racketY.lerp(vec(.85,soft?.27:-.39,.47),through);
+    netWristRoll+=cutRoll*(soft?-.72:-.51);
+   }
+   if(shot==='netkill')racketY.lerp(vec(.12,-.46,.88),through);
   }
   if(impact){
    const shoulder=root.worldToLocal(bones['upperarm01.R'].getWorldPosition(vec()));
@@ -420,8 +568,17 @@ export function createAthlete(THREE, createRacket,{skinMap=null,mergeGeometries=
   const twist=Math.atan2(racketY.dot(palm.clone().cross(along)),palm.dot(along));
   const roll=twist*smooth(along.length(),.05,.24)*(1-impact);
   worldWrist.premultiply(new THREE.Quaternion().setFromAxisAngle(racketY,roll));
-  if(!impactOnly)limb('upperarm01.L',vec(.23+stroke*.15-motion*run*.105+drive*.19+landing*.07,1.07+ready*.19+coil*.41+stroke*.12-drive*.17+overheadReady*.24,.16+coil*.31-drive*.25+Math.cos(stride)*run*.045-lunge*.28+overheadReady*.18),vec(.38,.8,.04));
-  root.getWorldQuaternion(parentQ);worldWrist.premultiply(parentQ);bones['wrist.R'].parent.getWorldQuaternion(parentQ);bones['wrist.R'].quaternion.copy(parentQ.invert().multiply(worldWrist));bones['wrist.L'].rotation.set(-.1,0,.12);
+  if(!impactOnly){
+   const balance=vec(.26+stroke*.15-motion*run*.105+drive*.19+landing*.07,1.11+ready*.12+coil*.41+stroke*.12-drive*.17+overheadReady*.24,.24+.105*ready+coil*.31-drive*.25+Math.cos(stride)*run*.075-lunge*.28+overheadReady*.18);
+   balance.x+=.088*lunge+.06*splitLoad;balance.z-=.09*lunge;
+   if(shot==='lift'||netStroke)balance.lerp(vec(.51,1.20,-.24),Math.max(through,lunge*.81));
+   if(shot==='smash')balance.lerp(vec(.26,1.69,.43),opening).lerp(vec(.21,1.02,-.16),through);
+   if(shot==='clear')balance.lerp(vec(.53,1.21,-.15),through);
+   if(shot==='netcross'||shot==='slicedrop')balance.lerp(vec(.69,1.25,-.24),through);
+   if(shot==='drive')balance.lerp(vec(.47,1.18,-.17),through);
+   limb('upperarm01.L',balance,vec(.38,.8,.04));
+  }
+  localRotation(bones['wrist.R'].parent,parentQ);bones['wrist.R'].quaternion.copy(parentQ.invert().multiply(worldWrist));bones['wrist.L'].rotation.set(-.1,0,.12);
   if(celebration&&!impactOnly){
    const left=root.worldToLocal(bones['wrist.L'].getWorldPosition(vec()));
    const beat=Math.sin(time*9);
@@ -447,18 +604,33 @@ export function createAthlete(THREE, createRacket,{skinMap=null,mergeGeometries=
    const direction2=vec(.72,-.22,-sign*.66).normalize().applyQuaternion(frame.orientation).applyQuaternion(thumb1.quaternion.clone().invert());
    thumb2.quaternion.identity().slerp(new THREE.Quaternion().setFromUnitVectors(rest2.normalize(),direction2),amount);thumb3.quaternion.setFromAxisAngle(frame.across,sign*.35*amount);
   }
+  body.userData.outfitMotion?.({time,motion,run,swing,landing,celebration});
+  body.updateWorldMatrix(true,true);
   skeleton.update();
  }
  let currentCut='';
  function setKit(input='custom'){
   const kit=matchKit(input);if(root.userData.kit===kit.key)return;
+  if(uniformMap){
+   const school=schoolKit(kit.key);
+   torso.material=school?polo:jersey;
+   bottoms.material=school?trousers:shorts;
+   bottoms.geometry=school?longGeometry:shortGeometry;
+   anatomySkin.geometry.setIndex(school?schoolSkin:legSkin);
+   socks.visible=!school;collar.visible=school;
+   portrait?.userData.headset(school&&!portrait.userData.alternate);
+   if(portrait)head.position.y=bind.head.y-bind.neck01.y-.009;
+   setWristband(0,!school,kit.accent);setWristband(1,!school,kit.shirt);
+  }
   jersey.color.set(kit.shirt);shorts.color.set(kit.pants);trim.color.set(kit.accent);
   skin.color.set(kit.skin).multiplyScalar(1.18);
   skin.emissive.set('#bc8e74').multiply(skin.color);skin.emissiveIntensity=.085;
   hair.color.set(kit.hair);printPattern.value=kit.pattern;
   sleeveTone.value.set(kit.pattern===1?'#f8eee0':kit.accent);
-  head.scale.set(1+(kit.build[0]-1)*.45,1,1+(kit.build[2]-1)*.45);
+  // Preserve a natural head size across broad and tall builds.
+  head.scale.set((portrait?.956:1)/Math.sqrt(kit.build[0]),(portrait?.947:1)/Math.sqrt(kit.build[1]),(portrait?.962:1)/Math.sqrt(kit.build[2]));
   for(const [mat,base] of faceTints)mat.color.set(base).multiply(skin.color);
+  if(badgeInk?.clearRect){paintBadge(badgeInk,kit.key);badgeMap.needsUpdate=true;}
   if(printContext.clearRect){
    printContext.clearRect(0,0,512,256);printContext.textAlign='center';
    printContext.fillStyle=(.2126*jersey.color.r+.7152*jersey.color.g+.0722*jersey.color.b)>.40?'#152436':'#f7f5e9';
@@ -471,6 +643,6 @@ export function createAthlete(THREE, createRacket,{skinMap=null,mergeGeometries=
   root.userData.kit=kit.key;
  }
  setKit();
- update();return {root,body,torso,head,legs:[bones['upperleg01.L'],bones['upperleg01.R']],knees:[bones['lowerleg01.L'],bones['lowerleg01.R']],arms:[bones['upperarm01.L'],bones['upperarm01.R']],elbows:[bones['lowerarm01.L'],bones['lowerarm01.R']],wrists:[bones['wrist.L'],bones['wrist.R']],skeleton,meshes,bones,bind,shoes,racket,update,setKit,setWristband,resetFeet:()=>{footPlants.forEach(foot=>foot.reset());ready=0;carriedX=0;carriedZ=0;}};
+ update();return {root,body,torso,head,legs:[bones['upperleg01.L'],bones['upperleg01.R']],knees:[bones['lowerleg01.L'],bones['lowerleg01.R']],arms:[bones['upperarm01.L'],bones['upperarm01.R']],elbows:[bones['lowerarm01.L'],bones['lowerarm01.R']],wrists:[bones['wrist.L'],bones['wrist.R']],skeleton,meshes,bones,bind,shoes,racket,update,setKit,setFace,wardrobeMaterials:[polo,trousers,jersey,shorts],setWristband,resetFeet:()=>{footPlants.forEach(foot=>foot.reset());ready=0;carriedX=0;carriedZ=0;}};
 }
 

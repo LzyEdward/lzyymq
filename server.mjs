@@ -7,6 +7,7 @@ import path from 'node:path';
 import {attachOnlineRooms} from './online-server.mjs';
 const scriptRoot = path.dirname(fileURLToPath(import.meta.url));
 const root = existsSync(path.join(scriptRoot, 'vendor', 'three', 'build', 'three.module.js')) ? scriptRoot : path.join(scriptRoot, 'dist');
+const friendsFile = path.resolve(process.env.FRIENDS_FILE || '.online-friends.json');
 let port = Number(process.env.PORT || 5173);
 const host = process.env.HOST || '127.0.0.1';
 const initialPort=port;
@@ -19,13 +20,19 @@ const server=http.createServer(async (req, res) => {
     }
     let file = path.resolve(root, '.' + requested);
     if (file !== root && !file.startsWith(root + path.sep)) throw new Error('Invalid path');
+    if ([friendsFile, friendsFile + '.tmp'].some(privateFile => privateFile.toLowerCase() === file.toLowerCase())) {
+      res.writeHead(404); res.end('Not found'); return;
+    }
     if ((await stat(file)).isDirectory()) file = path.join(file, 'index.html');
     const data = await readFile(file);
     res.writeHead(200, { 'Content-Type': mime[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
     res.end(data);
   } catch { res.writeHead(404); res.end('Not found'); }
 });
-attachOnlineRooms(server, {allowedOrigins: (process.env.ONLINE_ORIGINS || '').split(',').map(value => value.trim()).filter(Boolean)});
+attachOnlineRooms(server, {
+  allowedOrigins: (process.env.ONLINE_ORIGINS || '').split(',').map(value => value.trim()).filter(Boolean),
+  friendsFile,
+});
 server.on('error',error=>{
   if(error.code==='EADDRINUSE'&&port<initialPort+30){port++;server.listen(port,host);return;}
   console.error(`Cannot start Feather Court: ${error.message}`);process.exitCode=1;

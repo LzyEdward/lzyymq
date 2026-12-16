@@ -1,10 +1,11 @@
-import {advance, clamp, COURT, CORK_RADIUS, LINE_HALF_WIDTH, groundCrossing, landingCall, solveShot} from './physics.mjs';
+import {advance, clamp, netCollision, COURT, CORK_RADIUS, LINE_HALF_WIDTH, groundCrossing, landingCall, solveShot} from './physics.mjs';
 import {matchFinished, singlesServiceLane} from './competition.mjs';
-import {defensiveReach, receiveIntercept, receivingTarget, strokeTiming, swingWindow} from './controls.mjs';
-import {racketPowerBoost, SHOT_DEPTHS, smartStroke, strokeOutcome, techniqueTarget} from './gameplay.mjs';
+import {receivePlan,chooseReturn,naturalReturn,meetsRacket,playReturn,recoveryTarget,footSpeed,approachVelocity,dashDirection,takeoffVelocity,contactTicks} from './rally-play.mjs';
+import {pursuitSprint, receivingTarget, strokeTiming, swingWindow} from './controls.mjs';
+import {Dash, SHOT_DEPTHS} from './gameplay.mjs';
 import {moveVelocity} from './motion.mjs';
-import {JumpMotion} from './interaction.mjs';
-import {movementEnergyRate} from './tactics.mjs';
+import {COURT_JUMP,JumpMotion,MovementOwnership} from './interaction.mjs';
+import {movementEnergyRate,readOpening} from './tactics.mjs';
 
 export const MATCH_STEP = 1 / 120;
 export const ONLINE_PORT_ROUTE = '/online';
@@ -50,7 +51,8 @@ export class OnlineMatch {
   constructor(firstServer = 0) {
     this.score = [0, 0];
     this.server = firstServer;
-    this.players = [0, 1].map(() => ({pos: still(), vel: still(), jump: 0, energy: 100, jumpMotion: new JumpMotion(),
+    this.players = [0, 1].map(() => ({pos: still(), vel: still(), jump: 0, energy: 100, jumpMotion: new JumpMotion(COURT_JUMP),
+      dash:new Dash(), ownership:new MovementOwnership(), lastMove:-100, intercept:null,
       swing: 0, kind: 'clear', contact: null, move: quietInput(), pending: null,
       swinging: null, assistTarget: null, lastKind: null, lastTarget: null}));
     this.ball = {pos: still(), vel: still()};
@@ -72,7 +74,8 @@ export class OnlineMatch {
       player.pos = {x: lane * (seat === this.server ? .72 : 1.12), y: 0, z: seat === this.server ? 3.3 : 3.8};
       player.vel = still();
       player.jumpMotion.reset();
-      player.jump = player.swing = 0;
+      player.dash.reset();player.ownership.reset();player.lastMove=-100;player.intercept=null;
+      player.jump = player.swing = 0;player.contactTime=0;player.timed=player.punch=false;
       player.contact = player.pending = player.swinging = player.assistTarget = null;
       player.lastKind = player.lastTarget = null;
     }
@@ -92,12 +95,27 @@ export class OnlineMatch {
 
   holdShuttle() {
     const feet = this.players[this.server].pos;
-    this.ball.pos = courtView({x: feet.x, y: 1.16, z: feet.z - .65}, this.server);
+    this.ball.pos = courtView({x: feet.x, y: 1.06, z: feet.z - .65}, this.server);
     this.ball.vel = still();
   }
 
   jump(seat) {
-    if (this.phase === 'rally') this.players[seat].jumpMotion.request();
+    if (this.phase === 'rally'&&!this.players[seat].dash.remaining) this.players[seat].jumpMotion.request();
+  }
+
+  dash(seat) {
+    const p=this.players[seat],m=p.move;
+    if(this.phase!=='rally'||p.jump>0)return;
+    const move={x:m.x,z:-m.z,active:Math.hypot(m.x,m.z)>.1};
+    const aim=dashDirection(move,p.pos,p.vel,this.hitter!==seat&&p.intercept);
+    if(aim.distance<.24||!p.dash.start(aim.x,aim.z,p.energy,aim.distance))return;
+    p.lastMove=this.tick+11;p.energy-=14;
+  }
+
+  planReceive(seat,kind) {
+    const p=this.players[seat];
+    p.intercept=receivePlan(courtView(this.ball.pos,seat),courtView(this.ball.vel,seat),p.pos,p.move.stats,kind,this.rally);
+    p.assistTarget=receivingTarget({intercept:p.intercept},p.pos);
   }
 
   swing(seat, stroke) {
@@ -112,20 +130,28 @@ export class OnlineMatch {
       return;
     }
     const player = this.players[seat];
-    if (this.phase !== 'rally' || seat === this.hitter || player.pending || player.swing > 0) return;
+    if (this.phase !== 'rally' || seat === this.hitter || player.swinging) return;
+    if(stroke.kind!=='auto'||player.pending)this.planReceive(seat,stroke.kind);
     player.pending = {...stroke, created: this.tick, expires: this.tick + 540};
   }
 
   hit(seat, kind, target, options) {
     const player = this.players[seat];
-    player.swing = .135;
+    if(kind==='serve')player.contactTime=.2;
+    player.swing = player.contactTime;
     player.kind = kind;
     player.contact = {...this.ball.pos};
     player.pending = null;
     player.swinging = null;
     player.lastKind = kind;
     player.lastTarget = courtView(target, seat);
-    const velocity = solveShot(this.ball.pos, target, kind, options);
+    const velocity = options.velocity||solveShot(this.ball.pos, target, kind, options);
+    player.timed=options.timed===true;
+    player.punch=options.punch===true;
+    const defender=this.players[1-seat];
+    this.opening=kind==='serve'?null:readOpening({type:kind,contact:courtView(this.ball.pos,seat),target:player.lastTarget,
+      defender:courtView(defender.pos,1),velocity:courtView(defender.vel,1),quality:options.quality,speed:Math.hypot(velocity.x,velocity.y,velocity.z)});
+    this.launchSpeed=Math.round(Math.hypot(velocity.x,velocity.y,velocity.z)*3.6);
     if (options.fault === 'net') velocity.y = Math.min(-2.5, velocity.y);
     this.ball.vel = velocity;
     this.serveFlight = false;
@@ -133,18 +159,12 @@ export class OnlineMatch {
     this.hitter = seat;
     this.rally++;
     this.stroke++;
-    const receiver = this.players[1 - seat];
-    const position = courtView(this.ball.pos, 1 - seat);
-    const flight = courtView(velocity, 1 - seat);
-    receiver.assistTarget = receivingTarget({
-      intercept: receiveIntercept(position, flight, receiver.pos, 1, 6.6 * receiver.move.stats.defense
-        * receiver.move.stats.speed, 1.8),
-    }, receiver.pos);
+    this.planReceive(1-seat,'auto');
   }
 
   receive(seat) {
     const player = this.players[seat], pending = player.pending;
-    if (!pending) return;
+    if (!pending||player.swing>0) return;
     if (pending.expires < this.tick) {
       player.pending = null;
       return;
@@ -153,21 +173,25 @@ export class OnlineMatch {
     const velocity = courtView(this.ball.vel, seat);
     const input = player.move, assisted = input.assist;
     const speed = Math.hypot(player.vel.x, player.vel.z);
-    const kind = pending.kind === 'auto' ? smartStroke({position, player: player.pos, speed,
-      jump: player.jump, stamina: player.energy, assisted, aimShort: pending.target?.z > -2.8}) : pending.kind;
-    const delay = strokeTiming(kind, this.players[this.hitter].lastKind === 'serve' && this.rally === 1).contact;
+    const kind=chooseReturn({position,velocity,player:player.pos,speed,jump:player.jump,stamina:player.energy,
+      assisted,kind:pending.kind,rally:this.rally,aim:pending.target});
+    const ticks=contactTicks(kind,this.rally===1);
+    const delay=ticks*MATCH_STEP;
     const age = (this.tick - pending.created) * MATCH_STEP;
     const contact = swingWindow({
       position, velocity, player: player.pos, playerVelocity: player.vel,
       kind, jump: player.jump, assisted, age, lookAhead: delay, active: true,
-      lastHitter: 'opponent', preparing: true,
+      lastHitter: 'opponent',
       reachBonus: (input.stats.defense - 1) * .55,
     });
     if (!contact) return;
-    const target = techniqueTarget({position: contact, aim: pending.aim, kind, manual: pending.target});
+    const target=naturalReturn({position:contact,aim:pending.aim,kind,target:pending.target,
+      opponent:courtView(this.players[1-seat].pos,1),auto:pending.kind==='auto'});
     player.pending = null;
+    player.contactTime=delay;
     player.swing = .001;
-    player.swinging = {kind, target, contact, due: this.tick + Math.max(1, Math.round(delay / MATCH_STEP))};
+    player.kind=kind;player.contact=courtView(contact,seat);
+    player.swinging = {kind,target,contact,created:pending.created,due:this.tick+ticks-1};
   }
 
   finishSwing(seat) {
@@ -176,86 +200,59 @@ export class OnlineMatch {
     const position = courtView(this.ball.pos, seat), input = player.move;
     player.swinging = null;
     const velocity = courtView(this.ball.vel, seat);
-    if (Math.hypot(position.x - swing.contact.x, position.y - swing.contact.y,
-      position.z - swing.contact.z) > .58
-      || (position.y - player.jump < 2.30 && !defensiveReach(position, player.pos, player.jump))
-      || (position.y - player.jump >= 2.30 && !swingWindow({
-        position, velocity, player: player.pos, playerVelocity: player.vel,
-        kind: swing.kind, jump: player.jump, assisted: input.assist, age: .24,
-        lookAhead: .001, active: true, lastHitter: 'opponent', preparing: true,
-        reachBonus: (input.stats.defense - 1) * .55,
-      }))) {
-      player.swing = 0;
+    if(!meetsRacket(position,velocity,swing.contact,player.pos,player.jump)) {
+      player.swing=0;
       return;
     }
-    const speed = Math.hypot(player.vel.x, player.vel.z);
-    const boost = (input.stats.control - 1) * .30
-      + (['drop', 'slicedrop', 'net', 'netcross', 'lift'].includes(swing.kind)
-        ? (input.stats.net - 1) * .25 : 0);
-    const stroke = strokeOutcome({
-      position, player: player.pos, kind: swing.kind, target: swing.target,
-      speed, jump: player.jump,
-      stamina: player.energy * (.72 + .28 * input.stats.stamina),
-      assisted: input.assist, qualityBonus: boost,
-      attackBonus: Math.max(0, input.stats.attack - 1),
-    });
-    if (stroke.speedMps !== null) {
-      stroke.speedMps = clamp((stroke.speedMps + racketPowerBoost(input.racketStyle, swing.kind))
-        * (.4 + .6 * input.stats.attack), 16, 110);
-    }
-    const options = {
-      quality: stroke.quality, speed: stroke.speedMps,
-      touch: input.stats.net, fault: stroke.fault,
-    };
-    this.hit(seat, swing.kind, courtView(stroke.target, seat), options);
+    const {shot,velocity:launch,cost}=playReturn({position,player:player.pos,kind:swing.kind,target:swing.target,
+      speed:Math.hypot(player.vel.x,player.vel.z),jump:player.jump,stamina:player.energy,stats:input.stats,
+      racketStyle:input.racketStyle,assisted:input.assist,lead:(this.tick+1-swing.created)*MATCH_STEP});
+    player.energy=Math.max(0,player.energy-cost);
+    this.hit(seat,swing.kind,courtView(shot.target,seat),{velocity:courtView(launch,seat),timed:shot.timed,punch:shot.punch,quality:shot.quality});
   }
 
   movePlayer(player, seat) {
     const input = player.move;
     let x = input.x, z = input.z;
     const incoming = this.phase === 'rally' && this.hitter !== seat;
-    const energyFactor = .80 + .20 * clamp(player.energy / 35, 0, 1);
-    const sprint = Number(input.sprint || (input.sprintAssist && incoming));
-    let speed = (5.65 + 2.65 * sprint) * input.stats.speed * energyFactor;
-    const manual = Math.hypot(x, z) > .1;
-    if (!manual && input.assist && this.phase === 'rally' && player.jump === 0) {
-      const softDrop = this.hitter === seat && player.lastTarget?.z > -2.2
-        && ['drop', 'slicedrop', 'net', 'netcross'].includes(player.lastKind);
-      const target = incoming && player.assistTarget ? player.assistTarget
-        : softDrop ? {x: player.lastTarget.x * .32, z: 2.68}
-          : {x: player.pos.x * .3, z: 4};
-      const dx = target.x - player.pos.x, dz = target.z - player.pos.z;
-      const distance = Math.hypot(dx, dz);
-      speed = (incoming ? (input.sprintAssist ? 8 : 6.6) * input.stats.defense * input.stats.speed
-        : 2.6 * input.stats.speed) * energyFactor;
-      const desired = Math.min(speed, distance * 7);
-      const velocityScale = 1 - Math.exp(-12 * MATCH_STEP);
-      player.vel.x += ((distance > .025 ? dx / distance * desired : 0) - player.vel.x) * velocityScale;
-      player.vel.z += ((distance > .025 ? dz / distance * desired : 0) - player.vel.z) * velocityScale;
-      speed = Math.hypot(player.vel.x, player.vel.z);
-    } else {
-      player.vel.x = moveVelocity(player.vel.x, x * speed, MATCH_STEP);
-      player.vel.z = moveVelocity(player.vel.z, z * speed, MATCH_STEP);
-      speed = Math.hypot(player.vel.x, player.vel.z);
+    const magnitude=Math.hypot(x,z), manual=magnitude>.1;
+    const owned=player.ownership.step({active:manual,rally:this.rally,phase:this.phase,lastHitter:incoming?'opponent':'player',assist:input.assist,dt:MATCH_STEP});
+    const chase=input.sprintAssist&&incoming?pursuitSprint({x:x/(magnitude||1),z:-z/(magnitude||1),magnitude},player.pos,player.assistTarget):0;
+    const sprint=player.energy>8?(input.sprint?1:chase):0;
+    if(player.jump>0){
+      // Preserve takeoff momentum until the feet are on the mat.
+    }else if(player.dash.remaining>0) {
+      player.vel=still();
+    }else if(!manual&&!owned&&input.assist&&this.phase==='rally'&&player.jump===0&&this.tick-player.lastMove>3) {
+      const target=incoming?player.assistTarget:recoveryTarget(player.lastKind,player.lastTarget);
+      const top=footSpeed(input.stats,player.energy,incoming?'chase':'recover',Number(input.sprintAssist));
+      approachVelocity(player.pos,player.vel,target,top,MATCH_STEP);
+    }else{
+      const top=footSpeed(input.stats,player.energy,'manual',sprint);
+      player.vel.x=moveVelocity(player.vel.x,x*top,MATCH_STEP);
+      player.vel.z=moveVelocity(player.vel.z,z*top,MATCH_STEP);
+      if(manual)player.lastMove=this.tick;
     }
-    player.pos.x = clamp(player.pos.x + player.vel.x * MATCH_STEP, -3.4, 3.4);
-    player.pos.z = clamp(player.pos.z + player.vel.z * MATCH_STEP, .65, 7.35);
+    const speed=Math.hypot(player.vel.x,player.vel.z),dash=player.dash.step(MATCH_STEP,x,z);
+    player.pos.x=clamp(player.pos.x+player.vel.x*MATCH_STEP+dash.x,-3.4,3.4);
+    player.pos.z=clamp(player.pos.z+player.vel.z*MATCH_STEP+dash.z,.65,7.35);
     const jump = player.jumpMotion.step(MATCH_STEP, player.energy);
+    if(jump.launched)takeoffVelocity(player.vel);
     player.jump = jump.height;
     player.energy = clamp(player.energy - jump.cost
       + movementEnergyRate({speed,
-        sprinting: Boolean(manual && input.sprint), staminaSkill: input.stats.stamina,
+        sprinting: Boolean(manual && sprint>.55), staminaSkill: input.stats.stamina,
         resting: this.phase !== 'rally'}) * MATCH_STEP, 0, 100);
     if (player.swing) {
       player.swing += MATCH_STEP;
-      if (player.swing >= .55) player.swing = 0;
+      if (player.swing >= strokeTiming(player.kind).recovery) player.swing = 0;
     }
   }
 
   point(winner, reason, landing = null) {
     this.score[winner]++;
     this.server = winner;
-    this.result = {winner, reason, landing};
+    this.result = {winner, reason, landing, opening:winner===this.hitter?this.opening:null};
     this.phase = matchFinished(this.score, 11) ? 'finished' : 'point';
     this.remaining = 1.05;
     this.ball.vel = still();
@@ -279,15 +276,11 @@ export class OnlineMatch {
     this.receive(1 - this.hitter);
     const previous = {...this.ball.pos};
     const ball = advance(this.ball.pos, this.ball.vel, MATCH_STEP);
-    if (previous.z * ball.z <= 0 && previous.z !== ball.z) {
-      const t = previous.z / (previous.z - ball.z);
-      const netY = previous.y + t * (ball.y - previous.y);
-      const netX = previous.x + t * (ball.x - previous.x);
-      if (netY < COURT.netHeight + .035 && Math.abs(netX) <= 3.13) {
-        this.ball.pos = {x: netX, y: netY, z: 0};
-        this.point(1 - this.hitter, '触网', {x: netX, y: netY, z: 0});
-        return;
-      }
+    const blocked=netCollision(previous,ball);
+    if(blocked){
+      this.ball.pos=blocked;
+      this.point(1-this.hitter,'触网',blocked);
+      return;
     }
     const previousStroke = this.stroke;
     this.finishSwing(1 - this.hitter);
@@ -307,9 +300,11 @@ export class OnlineMatch {
   snapshot() {
     return {
       score: this.score, server: this.server, phase: this.phase, hitter: this.hitter, rally: this.rally,
-      stroke: this.stroke, tick: this.tick, remaining: this.remaining, ball: this.ball, result: this.result,
+      stroke: this.stroke, launchSpeed:this.launchSpeed, tick: this.tick, remaining: this.remaining, ball: this.ball, result: this.result,
       service: this.phase === 'serve' ? {lane: this.serviceLane(), ready: this.serviceReady()} : null,
-      players: this.players.map(({pos, vel, jump, energy, swing, kind, contact}) => ({pos, vel, jump, energy, swing, kind, contact})),
+      players: this.players.map(({pos, vel, jump, energy, swing, kind, contact,contactTime,pending,swinging,intercept,timed,punch,ownership,dash}) =>
+        ({pos, vel, jump, energy, swing, kind, contact,contactTime,queued:Boolean(pending||swinging),intercept,timed,punch,
+          manual:ownership.manual,dash:dash.remaining>0?{x:dash.x,z:dash.z}:null})),
     };
   }
 }

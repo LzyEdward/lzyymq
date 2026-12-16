@@ -4,6 +4,31 @@
 #online-dialog::backdrop { background: #10261bb5; }
 #online-dialog h2 { font-size: 29px; margin: 0 42px 12px 0; line-height: 1.15; }
 #online-status { min-height: 2lh; margin: 0 0 12px; line-height: 1.45; }
+#online-dialog h3 { margin: 18px 0 8px; font-size: 15px; }
+#online-profile, #online-friends { border-top: 1px solid #50706055; margin-top: 16px; padding-top: 3px; }
+#online-profile-save { margin-top: 9px; }
+#online-profile .online-field { margin: 10px 0 0; }
+#online-friend-id { font: 700 13px ui-monospace, monospace; letter-spacing: .08em; }
+#online-friend-list { list-style: none; padding: 0; margin: 8px 0 0; }
+#online-friend-requests h4, #online-friend-invitations h4 { margin: 12px 0 3px; font-size: 13px; }
+.online-friend-row { display: flex; justify-content: space-between; gap: 8px; align-items: center; padding: 6px 0; }
+.online-friend-row > div:first-child { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.online-friend-row > div:first-child span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.online-friend-row > div:last-child { display: flex; gap: 6px; flex-shrink: 0; }
+#online-dialog .online-friend-row button { padding: 5px 8px; font-size: 12px; }
+.friend-avatar { display: inline-grid; place-items: center; width: 28px; height: 28px; flex: 0 0 auto; border-radius: 50%; background: #d9ebce; color: #183d34; overflow: hidden; font-size: 12px; letter-spacing: 0; }
+.friend-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.online-profile-grid { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 6px; align-items: center; }
+#online-dialog .online-profile-grid label { margin: 0; font-size: 12px; }
+.online-avatar-options { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px; position: relative; }
+.online-upload { cursor: pointer; text-decoration: underline; }
+#online-dialog #online-avatar-file { position: absolute; inline-size: 1px; block-size: 1px; padding: 0; opacity: 0; }
+.online-avatar-options:focus-within .online-upload { text-decoration-thickness: 2px; }
+#online-dialog #online-avatar-clear { justify-self: start; padding: 4px 7px; font-size: 12px; background: transparent; }
+#online-create, #online-connect { margin-top: 8px; }
+.online-score-avatar { display: none; }
+body.online-playing .scoreboard .score-person .online-score-avatar { display: inline-grid; width: 22px; height: 22px; }
+body.online-playing .scoreboard .score-person :is(#player-score-name, #opponent-score-name) { display: block; max-width: clamp(35px, 14vw, 120px); white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 #online-dialog button { color: #183d34; border: 1px solid currentColor; border-radius: 8px; padding: 9px 12px; background: #e4f1db; font-weight: 650; }
 #online-dialog button:disabled { opacity: .5; cursor: default; }
 #online-dialog #online-create, #online-dialog #online-ready { background: #fbd47a; }

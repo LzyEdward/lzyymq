@@ -66,7 +66,7 @@ export function createRacketModel(THREE,{skin='astrox100zz',player=false,titleNa
  function string(a,b){const steps=120;for(let j=0;j<steps;j++){const p=a.clone().lerp(b,j/steps),next=a.clone().lerp(b,(j+1)/steps),mid=p.clone().lerp(next,.5);if(!inside(mid.x,mid.y))continue;const list=stencil(mid.x,mid.y)?red:white;list.push(p.x,p.y,p.z,next.x,next.y,next.z);}}
  for(let i=0;i<22;i++)string(V((i-10.5)*.0083,.365,.00025),V((i-10.5)*.0083,.655,.00025));
  for(let i=0;i<21;i++)string(V(-.105,.51+(i-10)*.012,-.00025),V(.105,.51+(i-10)*.012,-.00025));
- for(const [vertices,color,name] of [[white,'#e5e5df','Woven white strings'],[red,branding.ink,branding.name]]){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));const lines=new THREE.LineSegments(g,new THREE.LineBasicMaterial({color}));lines.name=name;root.add(lines);}
+ for(const [vertices,color,name] of [[white,'#e5e5df','Woven white strings'],[red,branding.ink,branding.name]]){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));const lines=new THREE.LineSegments(g,new THREE.LineBasicMaterial({color,transparent:true,opacity:.19,depthWrite:false}));lines.name=name;root.add(lines);}
  }
  // Wrap printing around the slim cylinder; no opaque billboard across shaft.
  if(typeof document!=='undefined'){

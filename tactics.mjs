@@ -2,7 +2,22 @@ const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const shortShots=new Set(['drop','slicedrop','net','netcross']);
 const attacks=new Set(['smash','slicesmash','netkill']);
-export const TACTICAL_LABELS=Object.freeze({pullDrop:'拉后吊前',netPush:'放网推后',change:'左右调动',body:'追身压制',backhand:'压反手',fatigue:'消耗体能',shortAttack:'逼出短球后抢攻',backhandChange:'连续压反手后变线'});
+export const TACTICAL_LABELS=Object.freeze({pullDrop:'拉后吊前',netPush:'放网推后',change:'左右调动',body:'追身压制',backhand:'压反手',fatigue:'消耗体能',shortAttack:'逼出短球后抢攻',backhandChange:'连续压反手后变线',jamBlock:'追身后封网',flick:'搓网后推底角',cutBack:'拉开后劈吊',counter:'接杀勾对角',reverse:'打回头球',pinNet:'贴网压低回球'});
+
+// Read the flight relative to the defender. A drive only jams the body
+// if the line passes through the hip on the way to the deep target.
+export function readOpening({type,contact,target,defender,velocity={x:0,z:0},quality=1,speed=0}) {
+ if(!contact||!target||!defender||quality<.58)return null;
+ const dx=target.x-defender.x,dz=target.z-defender.z;
+ const gap=Math.hypot(dx,dz);
+ const reverse=gap>1.45 && (velocity.x*dx+velocity.z*dz)/gap < -1.85;
+ const fraction=(contact.z-defender.z-.36)/(contact.z-target.z);
+ const offset=contact.x+(target.x-contact.x)*fraction-defender.x;
+ if(type==='drive'&&speed>19&&fraction>.12&&fraction<.95&&Math.abs(offset)<.43)return 'body';
+ if(reverse && (type==='push'||type==='slicesmash'||shortShots.has(type)))return 'reverse';
+ if((type==='net'||type==='netcross')&&contact.z<2.25&&contact.y>1&&target.z> -1.05&&gap>1.2)return 'pinNet';
+ return null;
+}
 
 export function rallyConstruction(rally){
  const last=rally.at(-1),reply=rally.at(-2),setup=rally.at(-3);
@@ -11,6 +26,13 @@ export function rallyConstruction(rally){
  const pressed=(reply.pressureStrength??0)>.3;
  if(shortReply&&pressed&&attacks.has(last.type)&&last.quality>=.73&&last.position?.y>=1.9)return 'shortAttack';
  const mine=rally.filter(s=>s.hitter==='player'&&!s.fault).slice(-3);
+ if(last.quality>=.7&&last.target&&setup.target){
+  const front=last.target.z> -2.05,wide=Math.abs(last.target.x)>1.6;
+  if(setup.type==='drive'&&setup.pressure?.key==='body'&&reply.position?.y<1.68&&front&&shortShots.has(last.type))return 'jamBlock';
+  if(['net','netcross'].includes(setup.type)&&setup.target.z>-1.5&&last.type==='push'&&wide&&last.target.z<-5&&reply.position?.z> -2.65)return 'flick';
+  if(['clear','push'].includes(setup.type)&&setup.target.z<-5&&last.type==='slicedrop'&&front&&wide&&last.target.x*setup.target.x< -1.2&&reply.position?.z< -3.8)return 'cutBack';
+  if(['smash','slicesmash'].includes(reply.type)&&last.type==='netcross'&&front&&wide&&last.position?.y<1.7)return 'counter';
+ }
  if(mine.length===3&&mine.slice(0,2).every(s=>s.target?.x< -1.35&&s.target.z<-3.6)&&last.target?.x>1.35&&(last.pressure?.strength??0)>.3)return 'backhandChange';
  return null;
 }
@@ -29,16 +51,29 @@ export function pointAdvice({playerWon,lastHitter,last,reply,playerPosition,reas
   if(gap>2.3)return {cause:'回位留下空当',tip:'出球后向中间回动，预留反向启动空间。'};
  }
  if((last?.quality??1)<.65)return {cause:'上一拍勉强回球，主动权丢失',tip:'被动时先打高、打深，争取回位时间。'};
- return {cause:reply?.action?`对手${reply.action}得分`:'这一拍未能接回',tip:'稍早准备击球；按住左键可提前等待来球。'};
+ return {cause:reply?.action?`对手${reply.action}得分`:'这一拍未能接回',tip:'稍早准备击球；来球时按一次左键即可准备回球。'};
 }
 
+const defensiveZone=z=>z< -3.9?'back':z> -2.7?'front':'middle';
 // Memory contains observed shuttle placements only, never pending controls.
 // Repeating a corner shifts the base towards it; changing direction then
 // exploits that commitment through ordinary acceleration and travel distance.
 export class OpponentMemory {
  constructor(){this.reset();}
- reset(){this.shots=[];this.coverage={x:0,z:-3.9};this.confidence=0;this.pressure=null;}
- observe({type,target,position,velocity={x:0,z:0},quality=1,fault=null,energy=100,level}){
+ reset(){this.shots=[];this.reads={front:[],middle:[],back:[]};this.coverage={x:0,z:-3.9};this.confidence=0;this.pressure=null;}
+ // Learn which reply follows a particular defensive position. A defender
+ // caught deep can start covering the net, leaving the rear open to a flick.
+ read(position,level){
+  const row=this.reads[defensiveZone(position.z)],skill=level?.anticipation??0;
+  if(row.length<2||skill<.3)return null;
+  const last=row.at(-1),same=row.filter(s=>s.short===last.short);
+  if(same.length<2||same.length/row.length<.65)return null;
+  const weight=Math.min(1,(same.length-1)*.48)*skill*same.length/row.length;
+  const away=same.filter(s=>s.away).length/same.length;
+  const x=away>.74&&Math.abs(position.x)>.35?-Math.sign(position.x)*1.85:same.reduce((sum,s)=>sum+s.x,0)/same.length;
+  return {x:clamp(x,-1.85,1.85),z:last.short?-1.65:-5.22,weight};
+ }
+ observe({type,target,position,velocity={x:0,z:0},quality=1,fault=null,energy=100,level,contact=null,launchSpeed=0}){
   const prev=this.shots.at(-1),gap=distance(position,target),q=clamp(quality,0,1);
   const direction={x:target.x-position.x,z:target.z-position.z},speed=Math.hypot(velocity.x,velocity.z);
   const opposing=speed>.5?clamp(-(direction.x*velocity.x+direction.z*velocity.z)/Math.max(.01,gap*speed),0,1):0;
@@ -49,10 +84,16 @@ export class OpponentMemory {
   else if(['push','drive','smash','slicesmash'].includes(type)&&Math.abs(target.x-position.x)<.55&&gap<2.5)key='body';
   else if(target.x< -1.35&&target.z<-3.6&&gap>1.4)key='backhand';
   else if(energy<38&&gap>2.5)key='fatigue';
+  const opening=readOpening({type,contact,target,defender:position,velocity,quality:q,speed:launchSpeed});
+  if(opening)key=opening;
   const displacement=clamp((gap-1.2)/4.2,0,1);
-  const strength=fault?0:q*clamp(displacement*.55+opposing*.22+(key?.22:0),0,1);
+  const jam=opening==='body'?clamp((launchSpeed-19)/12,0,1)*.36:0;
+  const strength=fault?0:q*clamp(displacement*.55+opposing*.22+(key?.22:0)+jam,0,1);
   this.pressure={key,strength,gap,opposing,type,quality:q,target:{...target},fault};
   if(!fault&&q>.55&&type!=='serve'){
+   const row=this.reads[defensiveZone(position.z)];
+   row.push({x:target.x,short:target.z>-2.3,away:position.x*target.x<-.40});
+   if(row.length>5)row.shift();
    this.shots.push({type,target:{...target}});this.shots=this.shots.slice(-8);
    const recent=this.shots.slice(-3),same=recent.length>=2&&recent.every(s=>distance(s.target,target)<1.55);
    this.confidence=same?clamp(this.confidence+.22,0,.85):this.confidence*.45;
@@ -60,7 +101,10 @@ export class OpponentMemory {
    this.coverage.z=clamp(-3.9+(target.z+3.9)*.30*this.confidence,-4.55,-3.25);
   }
   const susceptibility=1-(level?.anticipation??.4)*.68;
-  return {...this.pressure,delay:strength*susceptibility*.18,speedFactor:1-strength*susceptibility*.11,qualityPenalty:strength*susceptibility*.24};
+  // An early split in the wrong direction costs a braking step. Repeated
+  // placements are read earlier. This changes travel time, never the score.
+  const disguise=opening==='reverse'?.088:type==='slicedrop'?.065:opening==='pinNet'?.04:0;
+  return {...this.pressure,delay:strength*susceptibility*.18+(fault?0:disguise*q*(1-this.confidence)*(.55+susceptibility*.45)),speedFactor:1-strength*susceptibility*.11,qualityPenalty:strength*susceptibility*.24};
  }
  pattern(){
   const recent=this.shots.slice(-4);
@@ -121,7 +165,7 @@ export function matchHighlight(points){
  if(!best)return '';
  const [a,b]=best.scoreBefore,when=a===b?a+' 平时':a+' 比 '+b+' 时';
  if(!best.playerWon)return when+(best.rallyLength>1?'，你与对手周旋到第 '+best.rallyLength+' 拍。':'，对手拿下这一分。');
- const action=best.construction==='shortAttack'?'逼出短球，随后'+(strokeNames[best.method]||'抢攻')+'得分':best.construction==='backhandChange'?'压住反手后变线得分':best.forced?'用'+(strokeNames[best.shot]||'落点')+'逼出回球失误':strokeNames[best.method]?'用'+strokeNames[best.method]+'拿下这一分':'拿下这一分';
+ const action=best.construction==='shortAttack'?'逼出短球，随后'+(strokeNames[best.method]||'抢攻')+'得分':best.construction==='backhandChange'?'压住反手后变线得分':TACTICAL_LABELS[best.construction]?TACTICAL_LABELS[best.construction]+'得分':best.forced?'用'+(strokeNames[best.shot]||'落点')+'逼出回球失误':strokeNames[best.method]?'用'+strokeNames[best.method]+'拿下这一分':'拿下这一分';
  return when+'，你'+action+'。';
 }
 export class MatchTactics {

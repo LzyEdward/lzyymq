@@ -8,7 +8,7 @@ test('standard controls separate jumping from hitting, and mouse buttons keep fi
  assert.equal(keyCommand('KeyQ').action,'jump');assert.deepEqual(keyCommand('KeyJ'),{action:'hit',kind:'auto'});
  assert.deepEqual(keyCommand('KeyE'),{action:'hit',kind:'drop'});assert.deepEqual(keyCommand('KeyK'),{action:'hit',kind:'clear'});
  assert.equal(pointerCommand(0).kind,'auto');assert.equal(pointerCommand(2).kind,'smash');assert.equal(keyCommand('KeyL').kind,'smash');
- for(const [code,kind] of Object.entries({Digit1:'auto',Digit2:'clear',Digit3:'drop',Digit4:'smash',Digit5:'net',Digit6:'push',Digit7:'netcross',Digit8:'slicesmash',Digit9:'slicedrop',Numpad1:'auto',Numpad2:'clear',Numpad3:'drop',Numpad4:'smash',Numpad5:'net',Numpad6:'push',Numpad7:'netcross',Numpad8:'slicesmash',Numpad9:'slicedrop'}))assert.deepEqual(keyCommand(code),{action:'hit',kind});
+ for(const [code,kind] of Object.entries({Digit1:'drive',Digit2:'clear',Digit3:'drop',Digit4:'smash',Digit5:'net',Digit6:'push',Digit7:'netcross',Digit8:'slicesmash',Digit9:'slicedrop',Numpad1:'drive',Numpad2:'clear',Numpad3:'drop',Numpad4:'smash',Numpad5:'net',Numpad6:'push',Numpad7:'netcross',Numpad8:'slicesmash',Numpad9:'slicedrop'}))assert.deepEqual(keyCommand(code),{action:'hit',kind});
 });
 test('jump starts immediately, rises about 95 cm and lands consistently at different frame sizes',()=>{
  for(const dt of [1/120,1/60]){
@@ -25,7 +25,7 @@ test('jump buffer accepts a near-landing tap without double jumping or spending 
  const exhausted=new JumpMotion();exhausted.request();assert.equal(exhausted.step(.02,4).launched,false);
  exhausted.step(.2,4);assert.equal(exhausted.step(.01,100).launched,false);
 });
-test('automatic movement cannot reclaim a manually chosen position during the same incoming shot',()=>{
+test('full manual mode preserves the chosen position during the same incoming shot',()=>{
  const o=new MovementOwnership(),incoming={phase:'rally',lastHitter:'opponent',rally:2};
  assert.equal(o.step({...incoming,active:true}),true);for(let i=0;i<300;i++)assert.equal(o.step(incoming),true);
  assert.equal(o.step({phase:'rally',lastHitter:'player',rally:3}),true);

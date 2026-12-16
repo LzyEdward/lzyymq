@@ -51,5 +51,6 @@ geometry are supplied as local source. No third-party service is needed to play.
 
 - The two applause excerpts are trimmed, normalized and faded from *Applause* by LeeZH. [Recording](https://opengameart.org/content/applause) · [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
 - Ambient stands, rally, win and championship cues are edited excerpts of *Free Crowd Cheering Sounds* by Gregor Quendel, tracks 01, 03, 04, 05, 06 and 10. Trimmed, normalized, faded and encoded as MP3. [Recordings](https://opengameart.org/content/free-crowd-cheering-sounds) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- The optional second player face (`assets/player-face-02.webp`) is a game-specific head texture derived from a photograph provided by the game owner. The original photograph is not distributed. It is separate from the CC0 base mesh.
 - The spectator face profile samples the CC0 MakeHuman base mesh. Lineup portraits are rendered in game kit from the game's athlete models. [Base mesh](https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/3dobjs/base.obj).
 - The stands use a reduced, desaturated diffuse map from Poly Haven's *Concrete Block Wall*. [Material](https://polyhaven.com/a/concrete_block_wall) · [CC0](https://polyhaven.com/license).

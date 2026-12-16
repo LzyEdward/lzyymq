@@ -66,8 +66,14 @@ export function characterRecovery(base,intent,lastType){
 }
 
 export function strokeSoundProfile(type){
- if(['smash','slicesmash','netkill'].includes(type))return {brightness:1.05,volume:1,tail:1};
- if(['net','netcross'].includes(type))return {brightness:.68,volume:.38,tail:.46};
- if(['drop','slicedrop'].includes(type))return {brightness:.83,volume:.54,tail:.65};
+ if(type==='smash')return {brightness:1.05,volume:1,tail:1};
+ if(type==='slicesmash')return {brightness:1.19,volume:.86,tail:.83};
+ if(type==='netkill')return {brightness:1.13,volume:.89,tail:.66};
+ if(type==='drive')return {brightness:1.22,volume:.78,tail:.62};
+ if(type==='push')return {brightness:1.01,volume:.61,tail:.69};
+ if(type==='slicedrop')return {brightness:.89,volume:.48,tail:.57};
+ if(type==='netcross')return {brightness:.79,volume:.42,tail:.49};
+ if(type==='net')return {brightness:.68,volume:.38,tail:.46};
+ if(type==='drop')return {brightness:.83,volume:.54,tail:.65};
  return {brightness:.95,volume:.82,tail:.9};
 }

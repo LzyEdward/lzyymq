@@ -1,8 +1,15 @@
 import {advance} from './physics.mjs';
+// Contact and full recovery are separate. A block can be chained into a
+// second interception sooner than a full shoulder rotation.
+const STROKE_TIMING={
+ drive:[.033,.245],clear:[.064,.345],drop:[.058,.315],smash:[.070,.40],
+ net:[.041,.255],push:[.048,.28],netcross:[.050,.286],netkill:[.033,.26],
+ slicesmash:[.066,.373],slicedrop:[.064,.332],lift:[.045,.29],serve:[.070,.46]
+};
 // Small wrist actions recover sooner than a full overhead stroke.
 export function strokeTiming(kind='clear',serveReceive=false){
- const net=['net','netcross','push','netkill','drive','lift'].includes(kind);
- return {contact:serveReceive?.04:net?.045:.07,recovery:kind==='serve'?.46:net?.29:['smash','slicesmash'].includes(kind)?.40:.36};
+ const [contact,recovery]=STROKE_TIMING[kind]||STROKE_TIMING.clear;
+ return {contact:serveReceive?Math.min(.04,contact):contact,recovery};
 }
 // One press buffers one stroke. Releasing early keeps that stroke queued.
 export class HitIntent {
@@ -50,6 +57,14 @@ export function defensiveReach(ball, feet, jump=0, side=1) {
   return front>=-.35 && Math.hypot(dx,front-.16,height-(1.42-crouch))<=1.21;
 }
 
+export function reachableContact(ball,feet,jump=0) {
+  const y=ball.y-jump;
+  if(y<2.30)return defensiveReach(ball,feet,jump);
+  const front=feet.z-ball.z, across=ball.x-feet.x-.12;
+  const reach=1.36-.53*Math.min((y-2.3)/.85,1);
+  return y<=3.15&&front>=-.34&&Math.hypot(across,front-.18)<=reach;
+}
+
 // Intersect the cork's swept segment with a string bed in racket-local metres.
 // Expanding by the cork radius catches a legitimate graze between fixed ticks.
 export function crossesStrings(a,b,centerY=.51){
@@ -69,7 +84,7 @@ export function crossesStrings(a,b,centerY=.51){
 export function receivingTarget(prediction, current, preferLanding = false) {
   const p = (preferLanding && prediction?.landing) || prediction?.intercept || prediction?.landing;
   if (!p) return { x: current.x * .3, z: 3.9 };
-  const behind = p.z < 2.4 ? .42 : .78;
+  const behind = p.y>2.3 ? .52 : p.z < 2.4 ? .42 : .78;
   return { x: Math.max(-2.7, Math.min(2.7, p.x - .1)), z: Math.max(.85, Math.min(6.75, p.z + behind)) };
 }
 
@@ -86,10 +101,10 @@ export function receiveIntercept(position, velocity, player, pace, speed, height
   const stance=receivingTarget({intercept:p},player);
   const distance=Math.hypot(stance.x-player.x,stance.z-player.z);
   const time=i*step,travel=time-.09-distance/Math.max(speed,1);
-  if(attackNet&&travel>=0&&netKillOpportunity(p,stance))return {...p,time:time*pace};
+  if(attackNet&&travel>=0&&netKillOpportunity(p,stance))return {...p,time};
   if(p.y>height+.20||v.y>1.4)continue;
   const cost=Math.max(0,-travel)*8+Math.abs(p.y-height)*.42+distance*.14+time*.10;
-  if(cost<bestCost){bestCost=cost;best={...p,time:time*pace};}
+  if(cost<bestCost){bestCost=cost;best={...p,time};}
  }
  return best;
 }
@@ -106,12 +121,16 @@ export function pursuitSprint(movement,player,stance){
 // Queue a tap until the ball can actually meet the racket after its wind-up.
 export function swingWindow({position,velocity,player,playerVelocity={x:0,z:0},kind='clear',jump=0,assisted=true,age=1,pace=1,lookAhead=.075,...contact}){
  const anticipated={...position},v={...velocity};
- for(let i=0;i<9;i++)advance(anticipated,v,lookAhead*pace/9);
- const futurePlayer={x:player.x+playerVelocity.x*lookAhead,z:player.z+playerVelocity.z*lookAhead};
+ const ticks=Math.max(1,Math.round(120*lookAhead));
+ for(let i=0;i<ticks;i++)advance(anticipated,v,lookAhead*pace/ticks);
+ // Feet decelerate on the last step. Reserve a fraction of the predicted
+ // travel before committing at the edge of reach, particularly on drives.
+ const drift = lookAhead*(assisted?.60:.86);
+ const futurePlayer={x:player.x+playerVelocity.x*drift,z:player.z+playerVelocity.z*drift};
  if(!canContact({...contact,position:anticipated,velocity:v,player:futurePlayer,jump,assisted}))return null;
  if(kind==='netkill'&&!netKillOpportunity(anticipated,futurePlayer,jump))return null;
- if(anticipated.y-jump<2.30&&!defensiveReach(anticipated,futurePlayer,jump))return null;
- const desiredHeight=({clear:2.12,drive:1.9,drop:2.55,slicedrop:2.65,smash:2.98,slicesmash:2.98,lift:1.25,net:1.5,netcross:1.5,push:1.82,netkill:2.15})[kind]??2.1;
+ if(!reachableContact(anticipated,futurePlayer,jump))return null;
+ const desiredHeight=({clear:2.48,drive:1.9,drop:2.55,slicedrop:2.65,smash:2.98,slicesmash:2.98,lift:1.25,net:1.5,netcross:1.5,push:1.82,netkill:2.15})[kind]??2.1;
  if(age>.22){
   if(anticipated.y>desiredHeight+jump&&v.y<2)return null;
  const shortBall=anticipated.z<2.6||kind==='drop'||kind==='lift';

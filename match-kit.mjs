@@ -1,5 +1,6 @@
 // Original match uniforms. The dark raglan and gold fade studies use the
 // Lin Dan and Lee Chong Wei match photographs credited in README.md.
+import {festivalKit} from './festival-kits.mjs';
 const palettes=[
  ['#133d46','#102c37','#72e5c4'],['#b72c3d','#241e31','#ffce66'],
  ['#f4c733','#172444','#fff9e5'],['#3265aa','#17243f','#d7eaff'],
@@ -35,6 +36,8 @@ export function matchKit(input='custom'){
  let key=star?.id||String(input);
  if(key==='linDan08')key='linDan';
  if(key==='axelsenOld')key='viktorAxelsen';
+ const special=festivalKit(key);
+ if(special)return {...special,key,build:[1,1,1],cut:'crop',skin:'#ffe9d7',hair:'#292019'};
  const seed=star?.seed||0, entry=known[key];
  const [shirt,pants,accent]=palettes[entry?.[2]??(seed%palettes.length)];
  return {key:star?.id||input,shirt,pants,accent,pattern:(entry?.[2]??seed)%4,

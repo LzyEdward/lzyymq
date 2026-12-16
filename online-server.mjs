@@ -1,15 +1,16 @@
 import {randomBytes, randomInt} from 'node:crypto';
 import {performance} from 'node:perf_hooks';
 import {WebSocket, WebSocketServer} from 'ws';
+import {onlineFriends} from './online-friends.mjs';
 import {MATCH_STEP, ONLINE_PORT_ROUTE, OnlineMatch, ROOM_CODE, quietInput, readMovement, readStroke} from './online-match.mjs';
 
 const RECONNECT_MS = 30_000;
 const ROOM_IDLE_MS = 20 * 60_000;
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
-export function attachOnlineRooms(server, {allowedOrigins = [], reconnectMs = RECONNECT_MS} = {}) {
+export function attachOnlineRooms(server, {allowedOrigins = [], reconnectMs = RECONNECT_MS, friendsFile = null} = {}) {
   const rooms = new Map();
-  const websocket = new WebSocketServer({noServer: true, maxPayload: 1024, perMessageDeflate: false});
+  const websocket = new WebSocketServer({noServer: true, maxPayload: 10_240, perMessageDeflate: false});
   const send = (socket, message) => {
     if (socket?.readyState === WebSocket.OPEN && socket.bufferedAmount < 128_000) socket.send(JSON.stringify(message));
   };
@@ -19,6 +20,9 @@ export function attachOnlineRooms(server, {allowedOrigins = [], reconnectMs = RE
       type: 'room', code: room.code, seat: index, token: seat?.token, round: room.round,
       connected: room.seats.map(other => other?.socket?.readyState === WebSocket.OPEN),
       ready: room.ready, started: Boolean(room.match),
+      privateInvite: room.privateInvite === true,
+      profile: seat?.friendId ? friends.profile(seat.friendId) : null,
+      opponent: room.seats[1 - index]?.friendId ? friends.profile(room.seats[1 - index].friendId) : null,
     }));
   };
 
@@ -26,9 +30,38 @@ export function attachOnlineRooms(server, {allowedOrigins = [], reconnectMs = RE
     rooms.delete(room.code);
     for (const seat of room.seats) {
       send(seat?.socket, {type: 'ended', message});
-      seat?.socket?.close(1000);
+      if (seat?.socket?.friendId) {
+        seat.socket.releaseRoom();
+        friends.changed(seat.friendId);
+      } else seat?.socket?.close(1000);
     }
   };
+
+  function newRoom(privateInvite = false) {
+    if (rooms.size >= 100) return null;
+    let code;
+    do code = Array.from({length: 6}, () => ALPHABET[randomInt(ALPHABET.length)]).join('');
+    while (rooms.has(code));
+    const room = {code, seats: [null, null], ready: [false, false], match: null, round: 0,
+      activity: performance.now(), privateInvite};
+    rooms.set(code, room);
+    return room;
+  }
+
+  function startMatch(room) {
+    room.match = new OnlineMatch(room.round % 2);
+    room.round++;
+    room.ready = [false, false];
+  }
+
+  function createFriendRoom(first, second) {
+    const room = newRoom(true);
+    if (!room) return false;
+    startMatch(room);
+    first.assignRoom(room, 0);
+    second.assignRoom(room, 1);
+    return true;
+  }
 
   const upgrade = (request, socket, head) => {
     if (request.url?.split('?')[0] !== ONLINE_PORT_ROUTE || websocket.clients.size >= 256) {
@@ -53,8 +86,9 @@ export function attachOnlineRooms(server, {allowedOrigins = [], reconnectMs = RE
     socket.on('error', () => {});
     const fail = message => send(socket, {type: 'error', message});
 
-    function assign(target, index, member) {
+    socket.assignRoom = (target, index, member = {token: randomBytes(24).toString('hex'), friendId: socket.friendId}) => {
       room = target;
+      socket.room = target;
       seatIndex = index;
       member.socket = socket;
       member.expires = null;
@@ -64,9 +98,10 @@ export function attachOnlineRooms(server, {allowedOrigins = [], reconnectMs = RE
         room.match.players[index].pending = null;
       }
       room.seats[index] = member;
-      socket.roomJoined = true;
       syncRoom(room);
-    }
+      if (member.friendId) friends.changed(member.friendId);
+    };
+    socket.releaseRoom = () => { socket.room = room = null; seatIndex = -1; };
 
     socket.on('message', (raw, binary) => {
       const now = performance.now();
@@ -76,17 +111,14 @@ export function attachOnlineRooms(server, {allowedOrigins = [], reconnectMs = RE
       try { data = binary ? null : JSON.parse(raw.toString()); } catch { return; }
       if (!data || typeof data !== 'object') return;
 
+      if (friends.receive(socket, data, now)) return;
+
       if (!room) {
-        if (now - opened > RECONNECT_MS) { socket.close(1008); return; }
+        if (!socket.friendId && now - opened > RECONNECT_MS) { socket.close(1008); return; }
         if (data.type === 'create') {
-          if (rooms.size >= 100) { fail('房间已满，请稍后再试。'); return; }
-          let code;
-          do {
-            code = Array.from({length: 6}, () => ALPHABET[randomInt(ALPHABET.length)]).join('');
-          } while (rooms.has(code));
-          const created = {code, seats: [null, null], ready: [false, false], match: null, round: 0, activity: now};
-          rooms.set(code, created);
-          assign(created, 0, {token: randomBytes(24).toString('hex')});
+          const created = newRoom();
+          if (!created) { fail('房间已满，请稍后再试。'); return; }
+          socket.assignRoom(created, 0);
           return;
         }
         if (data.type !== 'join' && data.type !== 'resume') return;
@@ -94,17 +126,18 @@ export function attachOnlineRooms(server, {allowedOrigins = [], reconnectMs = RE
         const target = rooms.get(data.code);
         if (!target) { fail('房间不存在或已关闭。'); return; }
         if (data.type === 'resume') {
-          const index = target.seats.findIndex(seat => seat && seat.token === data.token);
+          const index = target.seats.findIndex(seat => seat && seat.token === data.token
+            && (!seat.friendId || seat.friendId === socket.friendId));
           if (index < 0 || (target.seats[index].expires !== null && target.seats[index].expires <= now)) {
             fail('重连时限已过。'); return;
           }
           const member = target.seats[index];
           member.socket?.close(1000);
-          assign(target, index, member);
+          socket.assignRoom(target, index, member);
           return;
         }
-        if (target.seats[1]) { fail('这间房已经有两位球员。'); return; }
-        assign(target, 1, {token: randomBytes(24).toString('hex')});
+        if (target.privateInvite || target.seats[1]) { fail('这间房无法通过房间码加入。'); return; }
+        socket.assignRoom(target, 1);
         target.activity = now;
         return;
       }
@@ -115,9 +148,7 @@ export function attachOnlineRooms(server, {allowedOrigins = [], reconnectMs = RE
         room.ready[seatIndex] = true;
         room.activity = now;
         if (active(room) && room.ready.every(Boolean)) {
-          room.match = new OnlineMatch(room.round % 2);
-          room.round++;
-          room.ready = [false, false];
+          startMatch(room);
         }
         syncRoom(room);
         return;
@@ -130,11 +161,14 @@ export function attachOnlineRooms(server, {allowedOrigins = [], reconnectMs = RE
         room.seats[seatIndex].lastInput = now;
       } else if (data.type === 'jump') {
         match.jump(seatIndex);
+      } else if (data.type === 'dash') {
+        match.dash(seatIndex);
       } else if (data.type === 'hit') {
         match.swing(seatIndex, readStroke(data));
       }
     });
     socket.on('close', () => {
+      friends.disconnect(socket);
       const member = room?.seats[seatIndex];
       if (!member || member.socket !== socket || !rooms.has(room.code)) return;
       member.socket = null;
@@ -178,8 +212,9 @@ export function attachOnlineRooms(server, {allowedOrigins = [], reconnectMs = RE
     }
   }, 8);
   const heartbeat = setInterval(() => {
+    friends.expire(performance.now());
     for (const socket of websocket.clients) {
-      if (!socket.isAlive || !socket.roomJoined) { socket.terminate(); continue; }
+      if (!socket.isAlive || (!socket.room && !socket.friendId)) { socket.terminate(); continue; }
       socket.isAlive = false;
       socket.ping();
     }
@@ -194,6 +229,12 @@ export function attachOnlineRooms(server, {allowedOrigins = [], reconnectMs = RE
     for (const socket of websocket.clients) socket.terminate();
     websocket.close();
   }
+  const friends = onlineFriends(friendsFile, {
+    send, isOpen: socket => socket?.readyState === WebSocket.OPEN,
+    isBusy: socket => Boolean(socket?.room),
+    pair: (first, second) => createFriendRoom(first, second),
+    updateRoom: socket => socket.room && syncRoom(socket.room),
+  });
   server.once('close', close);
   return close;
 }

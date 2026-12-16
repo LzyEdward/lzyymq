@@ -113,17 +113,21 @@ export function shotTarget({ aim = 0, depth = null, kind = 'clear' } = {}) {
 
 export class Dash {
   constructor() { this.reset(); }
-  reset() { this.remaining = 0; this.cooldown = 0; this.x = 0; this.z = 0; }
+  reset() { this.remaining = 0; this.elapsed = 0; this.cooldown = 0; this.x = 0; this.z = 0; }
   start(x, z, stamina = 100, maxDistance = Infinity) {
     if (this.cooldown > 0 || stamina < 14) return false;
     const length = Math.hypot(x, z);
     if (length < .01) { x = 0; z = -1; }
     else { x /= length; z /= length; }
-    this.x = x; this.z = z; this.remaining = Math.min(.19,maxDistance/8.5); this.cooldown = 1.15;
+    this.x = x; this.z = z; this.elapsed = 0; this.remaining = Math.min(.19,maxDistance/8.5); this.cooldown = 1.15;
     return true;
   }
-  step(dt) {
+  step(dt,steerX=0,steerZ=0) {
+    // The plant commits the first step. Pushing back against the travel
+    // direction then brakes the lunge without refunding energy or cooldown.
+    if(this.remaining>0 && this.elapsed>=.065 && this.x*steerX+this.z*steerZ<-.55)this.remaining=0;
     const active = Math.min(Math.max(0, dt), this.remaining);
+    this.elapsed+=active;
     this.remaining = Math.max(0, this.remaining - dt);
     this.cooldown = Math.max(0, this.cooldown - dt);
     return { x: this.x * 8.5 * active, z: this.z * 8.5 * active };

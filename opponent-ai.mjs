@@ -141,7 +141,8 @@ export function opponentReceiveMissChance({level,shot='clear',position,distance,
  const attack=clamp(Number(attackPressure)||0,0,1);
  chance+=attack*(.042+.18*clamp(level.reaction/.56,0,1))*(.72+clamp(incomingSpeed/80,0,1)*.28);
  if(level.mickeyBoss)chance=Math.max(chance,.11);
- return clamp(chance*(level.mickeyBoss ? 1 : level.boss ? 0.008 : level.peak ? 0.47 : 1),0,.72);
+ const settled=clamp((level.tier-6)/4,0,1)*(1-braking*.65)*(1-stretch*.55);
+ return clamp(chance*(level.mickeyBoss ? 1 : level.boss ? 0.008 : level.peak ? 0.47 : 1-.65*settled),0,.72);
 }
 
 // Low grades can mishit under pressure and fall short on clears more often.
@@ -196,7 +197,26 @@ export function planOpponentStroke({level,position,player,playerVelocity={x:0,z:
  // useful pressure on a player who is sprinting across the court.
  const bodyX=clamp(anticipatedX*.62+playerVelocity.x*.2,-1.35,1.35);
  const candidates=[];
- const add=(type,x,z,weight,action)=>candidates.push({type,target:{x,z},weight,action});
+ const add=(type,x,z,weight,action,extra={})=>candidates.push({type,target:{x,z},weight,action,...extra});
+ // A defender leaning into their recovery exposes the lane they just left.
+ // Only commit to a hold-and-flick when there is time to disguise it.
+ const reversing=precision>0&&Math.abs(playerVelocity.x)>2.25&&pressure<.36;
+ const behind=-Math.sign(playerVelocity.x)*edge;
+ if(reversing&&net&&position.y>1.16){
+  add('push',behind,5.98,3.4+skill*2.7,'停顿推身后');
+ }
+ if(!net&&tier>=7&&position.y>2.34&&pressure<.45){
+  const front=anticipatedZ<3.7;
+  if(front||playerVelocity.z< -1.4)
+   add('clear',reversing?behind:openX,6.14,front?6:2.6,'平高压底线',{up:10.2});
+  if(reversing)add('smash',behind,4.8,5.8,'反向点杀',{pace:.76});
+  if(Math.abs(player.x)<1.35&&position.z>-5.3){
+   const hip=clamp(anticipatedX+(anticipatedX>0?-.31:.31),-1.85,1.85);
+   add('smash',hip,4.6,2.2+level.attack*2.1,'追身半杀',{pace:.70});
+  }
+  if(anticipatedZ>3.45&&position.z<=-3.1)
+   add('drop',straight,1.85,2+2.2*skill,'快吊直线');
+ }
  if(net){
   add('lift',openX,5.9,low?14:1.7,'挑后场');
   if(!low){
@@ -233,6 +253,10 @@ export function planOpponentStroke({level,position,player,playerVelocity={x:0,z:
  }
  // Taking a smash low is often a block or a counter-drive. A high lift
  // remains available when the receiver arrives late or takes it below tape.
+ if(match.jammed&&match.incoming==='drive'){
+  add('net',straight,1.28+pressure*.80,10+6*pressure,'追身挡网');
+  add('lift',openX,5.48,3+4*pressure,'侧身挑高');
+ }
  const incomingAttack=['smash','slicesmash','netkill'].includes(match.incoming);
  if(incomingAttack&&tier>=5&&position.y>.65&&pressure<.64+peak*.14){
   const covered=anticipatedZ>3.7;
@@ -241,6 +265,12 @@ export function planOpponentStroke({level,position,player,playerVelocity={x:0,z:
  }
  const last=history.at(-1),same=history.slice(-2);
  for(const candidate of candidates){
+  // A flat full smash must be deep enough for the actual contact height.
+  // Preserve angle and vary the pace when the striker is behind the baseline.
+  if(precision&&['smash','slicesmash'].includes(candidate.type)){
+   const depth=clamp((-position.z*1.55)/(position.y-1.53)-.48,2.15,5.95);
+   candidate.target.z=Math.max(candidate.target.z,depth);
+  }
   const distance=Math.hypot(candidate.target.x-anticipatedX,candidate.target.z-anticipatedZ);
   candidate.weight*=.8+distance*.17*level.anticipation;
   const openLane=Math.abs(candidate.target.x-anticipatedX)>1.55;
@@ -279,8 +309,15 @@ export function planOpponentStroke({level,position,player,playerVelocity={x:0,z:
    const punish=soft&&anticipatedZ>3.8 ? .35 : 0;
    const preciseAttack=peak&&attackingStrokes.has(candidate.type)&&position.y>2.5 ? .65*peak : 0;
    const bossAttack=boss&&attackingStrokes.has(candidate.type)&&position.y>2.2 ? .65 : 0;
-   candidate.weight*=Math.exp((opening+punish+preciseAttack+bossAttack)*precision*(1.6+peak*1.1+boss*.7)*(1-pressure));
+   // Bound the advantage of the largest opening. An exponential of the
+   // raw distances otherwise makes near-identical net replies inevitable.
+   const bias=(opening+punish+preciseAttack+bossAttack)*precision*(1.38+peak*.72+boss*.6)*(1-pressure);
+   candidate.weight*=Math.exp(clamp(bias,-2.6,2.4));
+   if(candidate.action==='追身半杀'&&Math.abs(playerVelocity.x)<1)candidate.weight*=2;
+   if(reversing&&candidate.target.x*playerVelocity.x< -2.5)candidate.weight*=1.42;
+   if(last?.type==='smash'&&candidate.type==='smash'&&last.action===candidate.action)candidate.weight*=.45;
   }
+  if(match.jammed&&attackingStrokes.has(candidate.type))candidate.weight*=.12;
   if(pressure>.38+peak*.12+boss*.17){
    if(attackingStrokes.has(candidate.type))candidate.weight*=.12;
    if(['lift','clear'].includes(candidate.type))candidate.weight*=1+pressure*3.2;
@@ -321,11 +358,12 @@ export function recoveryBase({lastContact,lastTarget,level,pattern}){
 
 function opponentTopSpeed(level, energy){
  const highTier=clamp((level.tier-5)/5,0,1);
- return level.speed*(1.18+.14*highTier)*(.68+.32*clamp(energy/100,0,1));
+ const cap=level.boss?Infinity:level.peak?7.65:6.35+.85*highTier;
+ return Math.min(cap,level.speed*(1.18+.14*highTier))*(.68+.32*clamp(energy/100,0,1));
 }
 
 function opponentAcceleration(level){
- return level.acceleration*(1.12+.33*clamp((level.tier-5)/5,0,1));
+ return Math.min(level.boss?Infinity:level.peak?39:33,level.acceleration*(1.12+.33*clamp((level.tier-5)/5,0,1)));
 }
 
 export function opponentFootwork({position,velocity,target,level,energy=100,waiting=false},dt){
@@ -333,7 +371,7 @@ export function opponentFootwork({position,velocity,target,level,energy=100,wait
  // A visible split-step anticipation replaces the old statue-like reaction
  // pause. Level still controls how soon the opponent commits and how fast.
  const reversing=velocity.x*dx+velocity.z*dz<0;
- const braking=reversing?.68+.32*level.anticipation:1;
+ const braking=reversing?.62+.24*level.anticipation:1;
  const acceleration=waiting?level.acceleration*.35:opponentAcceleration(level)*braking;
  const top=waiting?Math.min(.8,level.speed*.16):opponentTopSpeed(level,energy);
  const desired=Math.min(top,Math.sqrt(Math.max(0,distance-.035)*acceleration*1.65));

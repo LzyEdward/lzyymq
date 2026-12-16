@@ -7,7 +7,7 @@ import {createPlayerCosmetics,PLAYER_COSMETICS,playerCosmeticOptions,playerCosme
 test('Lin Nan starts with immediately wearable comic outfits',()=>{
  const career=freshCareer(),tourCareer={titles:0};
  for(const id of ['linNan','duckCaptain','wideLens','catScout'])assert.equal(playerCosmeticStatus(career,tourCareer,id).unlocked,true);
- assert.equal(playerCosmeticOptions(career,tourCareer).length,11);
+ assert.equal(playerCosmeticOptions(career,tourCareer).length,19);
 });
 
 test('career milestones unlock outfits permanently through cumulative wins and titles',()=>{
@@ -18,7 +18,7 @@ test('career milestones unlock outfits permanently through cumulative wins and t
  assert.equal(playerCosmeticStatus({wins:6},tourCareer,'rooster').unlocked,true);
  assert.equal(playerCosmeticStatus({wins:99},tourCareer,'shuttle').unlocked,false);
  assert.equal(playerCosmeticStatus({wins:0},{titles:1},'shuttle').unlocked,true);
- assert.deepEqual(PLAYER_COSMETICS.map(item=>item.id),['linNan','duckCaptain','wideLens','bunny','rooster','catScout','frogKeeper','orbitHelmet','cornerCrown','sliceBolt','shuttle']);
+ assert.deepEqual(PLAYER_COSMETICS.map(item=>item.id),['linNan','redPanda','crab','burger','dino','ufo','puffer','ramen','cactus','duckCaptain','wideLens','bunny','rooster','catScout','frogKeeper','orbitHelmet','cornerCrown','sliceBolt','shuttle']);
 });
 
 test('challenge accessories use the appropriate stored achievement', () => {

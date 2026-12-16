@@ -1,3 +1,6 @@
+import {festivalKits,festivalKit} from './festival-kits.mjs';
+import {makeFestivalOutfit} from './festival-models.mjs';
+
 function trainingUnlock(key, name) {
   return (career, tour, progress) => {
     const best = progress[key] || 0;
@@ -20,7 +23,8 @@ const requirements = Object.freeze({
 });
 
 export const PLAYER_COSMETICS = Object.freeze([
-  Object.freeze({ id: 'linNan', name: '训练日常', emoji: '🏸', description: '熟悉的球衣与球拍。', kit: 'linNan', requirement: 'free', accessory: 'none' }),
+  Object.freeze({ id: 'linNan', name: '深圳校服', emoji: '🏸', description: '蓝白翻领夏装，配双侧白条运动长裤。', kit: 'linNan', requirement: 'free', accessory: 'none' }),
+  ...festivalKits,
   Object.freeze({ id: 'duckCaptain', name: '鸭鸭队长', emoji: '🦆', description: '头顶小黄鸭，球场存在感 +100。', kit: 'duckCaptain', requirement: 'free', accessory: 'duck' }),
   Object.freeze({ id: 'wideLens', name: '超宽墨镜', emoji: '🕶️', description: '今天的战术是：先帅再说。', kit: 'wideLens', requirement: 'free', accessory: 'glasses' }),
   Object.freeze({ id: 'bunny', name: '兔兔冲刺员', emoji: '🐰', description: '三场胜利解锁，耳朵跟着步法晃。', kit: 'bunny', requirement: 'threeWins', accessory: 'bunny' }),
@@ -172,11 +176,26 @@ export function createPlayerCosmetics(THREE, athlete) {
     tube(bolt, [[x+.016,1.796,.101], [x-.012,1.758,.112], [x+.006,1.758,.115], [x-.013,1.724,.112]], .007, colors.gold);
   }
 
+  const models=new Map();
+  let active=null,selected=null;
   function select(id = 'linNan') {
-    for (const outfit of outfitGroups.values()) outfit.visible = false;
-    const selected = outfitGroups.get(id);
-    if (selected) selected.visible = true;
-    return outfitGroups.has(id) ? id : 'linNan';
+    for (const outfit of outfitGroups.values()) outfit.visible=false;
+    if(active)for(const item of active.parts)item.visible=false;
+    if(festivalKit(id)&&!models.has(id)){
+      const rig=makeFestivalOutfit(THREE,athlete,group(id),id);
+      rig.cloth.alphaHash=true;
+      athlete.fadeMaterials?.set(rig.cloth,1);
+      models.set(id,rig);
+    }
+    active=models.get(id);
+    if(active)for(const item of active.parts)item.visible=true;
+    selected=outfitGroups.get(id);
+    if(selected)selected.visible=true;
+    return selected?id:'linNan';
   }
-  return { root, select };
+  function update(frame){
+    if(active)active.update(frame);
+    else if(selected)selected.rotation.z=.04*frame.motion*frame.run+.012*Math.sin(frame.time*3);
+  }
+  return { root, select, update };
 }

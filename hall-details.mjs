@@ -1,3 +1,4 @@
+import {courtside} from './courtside.mjs';
 import {ARENA} from './arena-layout.mjs';
 import {createSportsTowel} from './sports-towel.mjs';
 import {createUmpire} from './umpire.mjs';
@@ -24,6 +25,7 @@ export function dressHall(T,scene,mergeGeometries){
  const official=createUmpire(T,mergeGeometries);
  official.root.position.set(x,1.71,z);official.root.rotation.y=heading;scene.add(official.root);
  // Open training basket, spare feather shuttles, and a tube of new shuttles.
+ const equipmentStart=scene.children.length;
  const bx=-5.0,bz=1.25;
  for(const s of [-1,1])for(const t of [-1,1])bar(v(bx+s*.27,.04,bz+t*.22),v(bx+s*.27,.86,bz+t*.22),.012);
  for(const h of [.59,.72,.85])for(const side of [-1,1]){bar(v(bx-.28,h,bz+side*.23),v(bx+.28,h,bz+side*.23),.008);bar(v(bx+side*.28,h,bz-.23),v(bx+side*.28,h,bz+.23),.008);}
@@ -31,6 +33,10 @@ export function dressHall(T,scene,mergeGeometries){
  for(let i=0;i<13;i++){const a=i*2.4,xx=bx+Math.sin(a)*.18,zz=bz+Math.cos(a)*.14;const f=mesh(new T.ConeGeometry(.032,.072,16,1,true),white,xx,.66+(i%3)*.035,zz);f.rotation.set(.5+Math.sin(a),a,.6);}
  mesh(new T.CylinderGeometry(.038,.038,.4,16),white,-5.3,.2,2.1);
  box(.36,.02,.54,rubber,-5.3,.01,2.1);
+ const practiceEquipment=new T.Group();practiceEquipment.name='Training equipment';
+ for(const o of scene.children.slice(equipmentStart))practiceEquipment.add(o);
+ scene.add(practiceEquipment);
+ practiceEquipment.visible=false;official.practiceEquipment=practiceEquipment;
  // Wall clock and quiet equipment details keep the hall from feeling like an empty box.
  const canvas=document.createElement('canvas');canvas.width=canvas.height=256;const c=canvas.getContext('2d');c.fillStyle='#e1e4da';c.fillRect(0,0,256,256);c.translate(128,128);c.strokeStyle='#2d423d';
  for(let i=0;i<60;i++){const a=i/60*Math.PI*2,r=i%5?108:100;c.lineWidth=i%5?1:4;c.beginPath();c.moveTo(Math.sin(a)*r,-Math.cos(a)*r);c.lineTo(Math.sin(a)*115,-Math.cos(a)*115);c.stroke();}
@@ -81,7 +87,7 @@ export function dressHall(T,scene,mergeGeometries){
   mesh(new T.CylinderGeometry(.0551,.0571,.08,16,1,true),piping,bottleX,.60,zz);
  }
  // Low service-judge station on the opposite side of the net from the umpire.
- const judgeX=-5.3,judgeZ=-.93;
+ const judgeX=-5.3,judgeZ=-.93,chairStart=scene.children.length;
  box(.68,.038,.61,wood,judgeX,.46,judgeZ);
  box(.05,.44,.49,dark,judgeX-.25,.22,judgeZ);
  box(.05,.44,.49,dark,judgeX+.25,.22,judgeZ);
@@ -89,6 +95,11 @@ export function dressHall(T,scene,mergeGeometries){
  box(.035,1.03,.04,dark,judgeX-.28,.525,judgeZ-.29);
  box(.035,1.03,.04,dark,judgeX+.28,.525,judgeZ-.29);
  box(.74,.014,.69,rubber,judgeX,.007,judgeZ);
+ const servicePivot=v(judgeX,0,judgeZ),direction=new T.Quaternion().setFromAxisAngle(v(0,1,0),1.46);
+ for(const o of scene.children.slice(chairStart)){
+  o.position.sub(servicePivot).applyQuaternion(direction).add(servicePivot);o.quaternion.premultiply(direction);
+ }
+ official.trackCrew=courtside(T,scene,judgeX,judgeZ);
 
  // Courtside boundary trim and officials' clipboards, outside the runoff.
  for(const side of [-1,1]){
@@ -120,7 +131,7 @@ export function dressHall(T,scene,mergeGeometries){
  // Baked soft contact shadows for furniture that doesn't need another shadow light.
  const shadowCanvas=document.createElement('canvas');shadowCanvas.width=shadowCanvas.height=128;const s=shadowCanvas.getContext('2d'),gradient=s.createRadialGradient(64,64,4,64,64,64);gradient.addColorStop(0,'#071b174f');gradient.addColorStop(.5,'#071b1724');gradient.addColorStop(1,'#071b1700');s.fillStyle=gradient;s.fillRect(0,0,128,128);
  const shadowMat=new T.MeshBasicMaterial({map:new T.CanvasTexture(shadowCanvas),transparent:true,depthWrite:false});
- for(const [x,z,w,d] of [[-5.8,-10.5,5,1.2],[5.8,-10.5,5,1.2],[5.8,10.5,5,1.2],[4.8,-.15,1.1,1.1],[-5,1.25,.9,.8],[-5.3,-.93,1.1,1.0],[-6,-8.2,1.85,.94],[6,-8.2,1.85,.94]]){const p=mesh(new T.PlaneGeometry(w,d),shadowMat,x,-.0034,z);p.rotation.x=-Math.PI/2;p.castShadow=p.receiveShadow=false;}
+ for(const [x,z,w,d] of [[-5.8,-10.5,5,1.2],[5.8,-10.5,5,1.2],[5.8,10.5,5,1.2],[4.8,-.15,1.1,1.1],[-5.3,-.93,1.1,1.0],[-6,-8.2,1.85,.94],[6,-8.2,1.85,.94]]){const p=mesh(new T.PlaneGeometry(w,d),shadowMat,x,-.0028,z);p.rotation.x=-Math.PI/2;p.castShadow=p.receiveShadow=false;}
  for(const [x,z]of [[-6.1,-10.4],[6.0,-10.4],[6.0,10.5]])for(const [xx,w,d]of [[x,1.08,.50],[x+.78,.17,.17]]){const p=mesh(new T.PlaneGeometry(w,d),shadowMat,xx,.5104,z);p.rotation.x=-Math.PI/2;p.castShadow=p.receiveShadow=false;}
  return official;
 }

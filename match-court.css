@@ -1,0 +1,60 @@
+/* Keep the middle third of the screen clear for the shuttle. */
+body.playing.broadcast canvas#court, body.playing.broadcast canvas:focus {cursor:crosshair}
+body.playing #hud .scoreboard {
+  inset:clamp(14px,3vh,32px) auto auto clamp(14px,2.4vw,40px);
+  display:grid; width:clamp(166px,16.4vw,248px); transform:none; gap:0;
+  padding:0; overflow:hidden; border:1px solid #bce3ff3d; border-radius:6px;
+  background:linear-gradient(110deg,#091626fa,#10253df2); color:#f2f7ff;
+  box-shadow:0 4px 14px #03132338; font-variant-numeric:tabular-nums;
+}
+body.playing #hud .score-person {height:34px;display:flex;gap:9px;padding-left:12px;letter-spacing:.25px;font-size:13px}
+body.playing #hud .score-person:last-child {border-top:1px solid #d4e7fa22}
+body.playing #hud .score-person :is(#player-score-name,#opponent-score-name){
+  display:block; text-overflow:ellipsis; overflow:hidden; white-space:nowrap; max-width:none; font-weight:600
+}
+body.playing #hud .score-person b {order:3; margin-left:auto; font:700 21px/34px "Segoe UI",sans-serif;
+  background:#e6f4f7; color:#0d253e; width:44px; letter-spacing:0; align-self:stretch}
+body.playing #hud .score-person:first-child b {background:#87f2c1}
+body.playing #hud .score-person .score-dot {display:block; flex:0 0 6px; order:-2; height:6px; background:#7594ae45}
+body.playing #hud [data-server="player"] .player-dot,
+body.playing #hud [data-server="opponent"] .opponent-dot {background:#ffda6d;box-shadow:0 0 6px #ffcb5255}
+body.playing #hud .online-score-avatar {order:-1}
+body.playing #hud .score-mid {order:-1; display:flex;gap:6px;justify-content:space-between;
+  padding:7px 11px;background:#164460d9; text-align:left; font-size:10px; line-height:1.35; letter-spacing:.6px}
+body.playing #hud .score-mid:before {display:none}
+body.playing #hud .score-mid small {display:block;color:#e1f8ff;opacity:.87;letter-spacing:0;font-size:10px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.playing:not(.focus) #hud > #rally-strip {display:block!important;position:absolute;bottom:4vh;left:2.4vw;
+  background:#08192de0;border-left:3px solid #87f2c1;padding:10px 15px 13px;width:max-content;min-width:150px;
+  border-radius:0 4px 4px 0; text-align:left;color:#f3faff;line-height:1.55;font-weight:600;font-variant-numeric:tabular-nums}
+#rally-numbers {color:#b7cedc; font-size:11px;letter-spacing:.6px}
+#stroke-info {font-size:14px;white-space:nowrap}
+#rally-options {font-size:12px;line-height:1.5;color:#95f5cd;margin-top:3px;white-space:pre}
+#rally-strip>i {display:block;margin-top:7px;height:3px;background:#52687d}
+#energy-rule {display:block;height:100%;background:#87f2c1;transition:width .12s linear}
+body.playing.serving #hud>#serve-hint {top:3.6vh;bottom:auto;padding:8px 14px;gap:10px;opacity:1;
+  background:#07182ade; color:white;border:1px solid #ffffff38;border-radius:5px}
+body.playing.serving #hud #serve-hint .key {background:#ffda6d;color:#0d253e;font-size:12px;font-weight:700;border:none;box-shadow:none}
+body.playing.serving #hud #serve-hint b {color:white;font-size:12px;letter-spacing:.4px}
+body.playing.serving:not(.focus) #hud>#court-tips {display:block!important;position:absolute;bottom:4vh;right:2.4vw;
+  background:#07182acc;padding:10px 14px;color:#e4f5ff;white-space:pre-line;text-align:left;border-radius:4px;font:12px/1.85 "Microsoft YaHei",sans-serif}
+body.playing #hud #contact-halo:not(.hidden),body.playing #hud #receive-cue:not(.hidden){display:block!important}
+body.playing #hud #receive-cue {font-size:11px;pointer-events:none}
+body.playing #hud #point-toast:not(.hidden){top:24%}
+body.playing #hud #point-toast :is(span,strong,small) {text-shadow:0 1px 5px #081625,0 2px 14px #091c2e}
+body.playing #shot-cue.visible {pointer-events:none}
+@media(max-width:880px),(pointer:coarse),(max-height:540px){
+ body.playing #hud .scoreboard {width:145px;top:10px;left:10px}
+ body.playing #hud .score-mid {display:none}
+ body.playing #hud .score-person {height:25px;font-size:11px;gap:6px;padding-left:6px}
+ body.playing #hud .score-person b {line-height:25px;min-width:31px;width:31px;font-size:16px}
+ body.playing.serving #hud>#serve-hint {top:12px;padding:5px 8px}
+ body.playing.serving #hud #serve-hint b {font-size:10px}
+ body.playing.serving:not(.focus) #hud>#court-tips {display:none!important}
+ body.playing:not(.focus) #hud>#rally-strip {bottom:auto;left:10px;top:68px;padding:4px 8px;min-width:95px}
+ #rally-options{font-size:10px} #rally-numbers{font-size:9px} #stroke-info{font-size:11px}
+}
+@media(max-width:630px){
+ body.playing.serving #hud>#serve-hint {top:75px;left:auto;right:8px;transform:none;max-width:54vw;white-space:normal}
+ body.playing #hud #point-toast:not(.hidden){top:28%}
+}

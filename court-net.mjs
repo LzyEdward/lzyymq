@@ -1,6 +1,6 @@
 import {createNetMaterial} from './net-material.mjs';
-export const NET_HALF_WIDTH=3.05;
-export function netHeightAt(x){return 1.524+.026*(x/NET_HALF_WIDTH)**2;}
+import {NET_HALF_WIDTH,netHeightAt} from './physics.mjs';
+export {NET_HALF_WIDTH,netHeightAt};
 
 // A localized, damped wave. Post attachments never move, and no rotation
 // around the floor can pull the bottom cable or uprights out of position.

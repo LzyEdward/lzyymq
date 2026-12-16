@@ -3,6 +3,14 @@ export const COURT = Object.freeze({ halfWidth: 2.59, halfLength: 6.7, shortServ
 export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 export const damp = (a, b, lambda, dt) => a + (b - a) * (1 - Math.exp(-lambda * dt));
 // Court lines are 40 mm wide; the cork, not the feather skirt, touches first.
+export const NET_HALF_WIDTH = 3.05;
+export const netHeightAt = x => COURT.netHeight + .026*(x/NET_HALF_WIDTH)**2;
+export function netCollision(before, after) {
+  if(before.z*after.z>0||before.z===after.z)return null;
+  const t=before.z/(before.z-after.z);
+  const x=before.x+(after.x-before.x)*t, y=before.y+(after.y-before.y)*t;
+  return Math.abs(x)<=NET_HALF_WIDTH+.08&&y<netHeightAt(x)+.035?{x,y,z:0}:null;
+}
 export const CONTACT_HEIGHT = .03;
 export const CORK_RADIUS = .013;
 export const LINE_HALF_WIDTH = .02;
@@ -110,7 +118,7 @@ function flight(origin, horizontal, up, dx, dz, step = 1 / 180) {
   return { distance, netY };
 }
 
-function attackVelocity(origin, dx, dz, distance, speed, step) {
+function attackVelocity(origin, dx, dz, distance, speed, step, tape) {
   const atSpeed = horizontal => {
     let low = -85, high = 35;
     for (let i = 0; i < 22; i++) {
@@ -120,7 +128,7 @@ function attackVelocity(origin, dx, dz, distance, speed, step) {
     }
     const up = (low + high) / 2;
     const result = flight(origin, horizontal, up, dx, dz, step);
-    if (Math.abs(result.distance - distance) > .01 || result.netY < COURT.netHeight + .065) return null;
+    if (Math.abs(result.distance - distance) > .01 || result.netY < tape + .065) return null;
     return { x: dx * horizontal, y: up, z: dz * horizontal };
   };
   let high = clamp(speed, 12, 110);
@@ -146,6 +154,8 @@ function attackVelocity(origin, dx, dz, distance, speed, step) {
 
 export function solveShot(origin, target, type = 'clear',options={}) {
   const step=options.step??1/120;
+  const fraction=origin.z===target.z?0:clamp(origin.z/(origin.z-target.z),0,1);
+  const tape=netHeightAt(origin.x+(target.x-origin.x)*fraction);
   const distance = Math.hypot(target.x - origin.x, target.z - origin.z);
   const dx = (target.x - origin.x) / Math.max(distance, 0.01);
   const dz = (target.z - origin.z) / Math.max(distance, 0.01);
@@ -156,14 +166,16 @@ export function solveShot(origin, target, type = 'clear',options={}) {
     const quality=clamp(options.quality??1,.2,1),overhead=clamp((origin.y-1.5)/1.1,0,1);
     // A balanced overhead brush arrives descending close to the tape. Late,
     // low or poorly controlled contacts float higher and remain attackable.
-    const dropClearance=.066+(1.4-touch)*.035+(1-quality)*.19+(1-overhead)*.055;
-    const clearance = type==='net' ? .065 + (1.4-touch)*.04 : type==='netcross' ? .09 + (1.4-touch)*.035 : dropClearance+(type==='slicedrop'?.016:0);
+    const dropClearance=.057+(1.4-touch)*.035+(1-quality)*.19+(1-overhead)*.055;
+    const brush=clamp(options.brush??0,0,1);
+    const clearance = .23*clamp(options.late??0,0,1)+Math.max(.043,type==='net' ? .065 + (1.4-touch)*.04-.021*brush :
+      type==='netcross' ? .09 + (1.4-touch)*.035-.025*brush : dropClearance+(type==='slicedrop'?.016:0)-.016*brush);
     let lowUp=-16,highUp=24,up=0,horizontal=0;
     for(let pass=0;pass<22;pass++){
       up=(lowUp+highUp)/2;let low=.1,high=100;
       for(let i=0;i<22;i++){horizontal=(low+high)/2;const f=flight(origin,horizontal,up,dx,dz,step);if(f.distance<distance)low=horizontal;else high=horizontal;}
       const result=flight(origin,horizontal,up,dx,dz,step);
-      if(result.netY<COURT.netHeight+clearance)lowUp=up;else highUp=up;
+      if(result.netY<tape+clearance)lowUp=up;else highUp=up;
     }
     return {x:dx*horizontal,y:up,z:dz*horizontal};
   }
@@ -171,14 +183,15 @@ export function solveShot(origin, target, type = 'clear',options={}) {
     const height=clamp((origin.y-1.26)/.75,0,1);
     const quality=clamp(options.quality??1,0,1);
     const pace=options.speed??(13+height*12)*(.79+.21*quality);
-    const push=attackVelocity(origin,dx,dz,distance,pace,step);
+    const push=attackVelocity(origin,dx,dz,distance,pace,step,tape);
     if(push)return push;
   }
   if((type==='smash'||type==='slicesmash'||type==='netkill'||type==='drive')&&Number.isFinite(options.speed)){
-    const velocity = attackVelocity(origin, dx, dz, distance, options.speed, step);
+    const velocity = attackVelocity(origin, dx, dz, distance, options.speed, step,tape);
     if (velocity) return velocity;
   }
   let up = ({ clear: 15.8, drive: 5.1, push:4.1,netkill:-3.8,drop: 6.1, smash: -6.5, slicesmash:-4.8, serve: 3.6, lift: 18 })[type] ?? 12;
+  if(type==='clear'&&Number.isFinite(options.up))up=clamp(options.up,9.5,18);
   if(type==='serve'&&Number.isFinite(options.up))up=clamp(options.up,3.6,10);
   if(type==='lift'&&Number.isFinite(options.up))up=clamp(options.up,5,18);
   if (['smash','slicesmash'].includes(type) && origin.y < 2.65) up = 1.5;
@@ -192,7 +205,7 @@ export function solveShot(origin, target, type = 'clear',options={}) {
       else hi = horizontal;
     }
     result = flight(origin, horizontal, up, dx, dz,step);
-    if (result.netY >= COURT.netHeight + (type === 'clear' ? 0.55 : type==='serve'?.045:.12)) break;
+    if (result.netY >= tape + (type === 'clear' ? 0.55 : type==='serve'?.045:.12)) break;
     up += type==='serve' ? .35 : 2.2;
   }
   return { x: dx * horizontal, y: up, z: dz * horizontal };

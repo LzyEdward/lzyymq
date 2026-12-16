@@ -12,13 +12,13 @@ const three = path.join(root, 'node_modules', 'three');
 await mkdir(out,{recursive:true});await cp(path.join(root,'competition.css'),path.join(out,'competition.css'));
 await mkdir(path.join(out, 'vendor', 'three', 'build'), { recursive: true });
 await mkdir(path.join(out, 'vendor', 'three', 'addons', 'utils'), { recursive: true });
-for (const file of ['index.html', 'style.css', 'favicon.svg', 'physics.mjs', 'controls.mjs', 'gameplay.mjs', 'player-styles.mjs', 'athlete.mjs', 'server.mjs', 'README.md', 'competition.mjs', 'tournament.mjs', 'tracking.mjs', 'interaction.mjs', 'interaction.css', 'aiming.mjs', 'aiming.css', 'eagle-eye.mjs', 'eagle-eye.css', 'home.css', 'technique-panel.mjs', 'technique.css', 'opponent-ai.mjs', 'LEVELS.md', 'THIRD-PARTY.md', '启动游戏.bat']) await cp(path.join(root, file), path.join(out, file));
+for (const file of ['index.html', 'style.css', 'favicon.svg', 'physics.mjs', 'controls.mjs', 'gameplay.mjs', 'player-styles.mjs', 'athlete.mjs', 'server.mjs', 'README.md', 'competition.mjs', 'tournament.mjs', 'tracking.mjs', 'interaction.mjs', 'interaction.css', 'aiming.mjs', 'aiming.css', 'eagle-eye.mjs', 'eagle-eye.css', 'home.css', 'technique-panel.mjs', 'technique.css', 'opponent-ai.mjs', 'LEVELS.md', 'THIRD-PARTY.md', '启动游戏.bat', '启动局域网.bat', 'lan-start.mjs']) await cp(path.join(root, file), path.join(out, file));
 await cp(path.join(root,'athlete-real.mjs'),path.join(out,'athlete-real.mjs'));
 await cp(path.join(root,'grip-rig.mjs'),path.join(out,'grip-rig.mjs'));
 await cp(path.join(root,'school-uniform.mjs'),path.join(out,'school-uniform.mjs'));
 await cp(path.join(root,'portrait-head.mjs'),path.join(out,'portrait-head.mjs'));
 await cp(path.join(root,'mickey-model.mjs'),path.join(out,'mickey-model.mjs'));
-for (const file of ['online-match.mjs', 'online-server.mjs', 'online-client.mjs', 'online.css']) {
+for (const file of ['online-match.mjs', 'online-server.mjs', 'online-client.mjs', 'online-friends.mjs', 'online.css']) {
   await cp(path.join(root,file),path.join(out,file));
 }
 await cp(path.join(root,'court-shoe.mjs'),path.join(out,'court-shoe.mjs'));
@@ -54,9 +54,9 @@ for(const file of ['hair-surface.mjs','sports-towel.mjs','render-loop.mjs','rack
 const htmlFile=path.join(out,'index.html');
 await writeFile(htmlFile,(await readFile(htmlFile,'utf8')).replace('<script type="module" src="./bootstrap.js"></script>',`<script>${await readFile(path.join(root,'bootstrap.js'),'utf8')}</script>`));
 for(const file of ['racket-catalog.mjs','racket-gallery.mjs','racket-gallery.css','hall-context.mjs','tactics.mjs','tactics.css','match-mind.mjs','court-palette.mjs'])await cp(path.join(root,file),path.join(out,file));
-for(const file of ['match-kit.mjs','camera-mode.mjs','training.mjs'])await cp(path.join(root,file),path.join(out,file));
+for(const file of ['centre-court.mjs','match-court.css','rally-play.mjs','match-kit.mjs','camera-mode.mjs','training.mjs'])await cp(path.join(root,file),path.join(out,file));
 for(const file of ['stand-audio.mjs','spectator-head.mjs'])await cp(path.join(root,file),path.join(out,file));
-for(const file of ['player-cosmetics.mjs','scorecard.mjs','play-challenges.mjs'])await cp(path.join(root,file),path.join(out,file));
+for(const file of ['sculpt.mjs','festival-kits.mjs','festival-models.mjs','studio.mjs','studio.css','courtside.mjs','player-cosmetics.mjs','scorecard.mjs','play-challenges.mjs'])await cp(path.join(root,file),path.join(out,file));
 await cp(path.join(root,'docs'),path.join(out,'docs'),{recursive:true});
 await versionLocalAssets(out);
 await cp(path.join(root, 'node_modules', 'ws'), path.join(out, 'node_modules', 'ws'), {recursive:true});
