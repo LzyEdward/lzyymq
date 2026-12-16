@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import {footworkPreview,FOOTWORK_FEEDS} from '../studio.mjs';
 import {courtGait} from '../footwork.mjs';
 import {createAthlete} from '../athlete.mjs';
 
@@ -204,5 +205,63 @@ test('racket foot follows the contact lane, reaches high finishes and resets aft
   assert.ok(right.head.y-low.head.y>.18&&high.head.y-right.head.y>.10);
   actor.resetFeet();actor.update({dt:0});
   assert.ok(position(actor.bones['foot.R']).distanceTo(neutral)<.01);
+ }finally{globalThis.document=previous;}
+});
+
+test('moving forecourt, defensive and scissor sequences keep their plants at 30 and 60 fps',()=>{
+ const previous=globalThis.document;
+ globalThis.document={createElement:()=>({getContext:()=>({fillRect(){}})})};
+ try{
+  const actor=createAthlete(THREE,()=>new THREE.Group());
+  for(const fps of [30,60]){
+   actor.resetFeet();
+   const location=part=>part.getWorldPosition(new THREE.Vector3());
+   let start=0;
+   for(const [index,[,,,hit,spanSeconds]] of FOOTWORK_FEEDS.entries()){
+    let planted,peak=0,rearTurn=0,span=0,rearLanding;
+    for(let i=0;i<spanSeconds*fps;i++){
+     const t=i/fps,time=t+start,frame=footworkPreview(time);
+     actor.root.position.set(frame.x,frame.jumpHeight,frame.z);
+     actor.update({time,dt:1/fps,...frame});actor.root.updateMatrixWorld(true);
+     const right=location(actor.bones['foot.R']),left=location(actor.bones['foot.L']);
+     if(index===2)rearTurn=Math.min(rearTurn,actor.bones.root.rotation.y);
+     peak=Math.max(peak,Math.hypot(frame.x,frame.z));
+     if(Math.abs(t-hit)<=.5/fps){
+      const tip=actor.racket.localToWorld(new THREE.Vector3(0,.51,0));
+      const contact=new THREE.Vector3(...frame.contact).add(actor.root.position);
+      if(index!==2&&index!==4){
+       const hand=location(actor.bones['wrist.R']),shoulder=location(actor.bones['upperarm01.R']);
+       assert.ok(hand.z>shoulder.z+.12,frame.caption+' keep grip in front of chest');
+      }
+      assert.ok(tip.distanceTo(contact)<.075,frame.caption);
+      span=right.distanceTo(left);
+      if(index===2)assert.ok(Math.min(right.y,left.y)>.29);
+      else{
+       assert.ok(Math.min(right.y,left.y)<.075&&Math.max(right.y,left.y)<.12,frame.caption);
+       if(index===1)assert.ok(left.x>right.x+1);
+       else if(index===5)assert.ok(left.x>right.x+1&&right.z>left.z+.16);
+       else if(index===4)assert.ok(right.z>left.z+.48);
+       else assert.ok(right.z>left.z+.7);
+       planted=index===1?left:right;
+      }
+     }
+     if(index===2&&t>hit&&frame.jumpHeight===0&&t-hit<.36){
+      if(!rearLanding){
+       assert.ok(left.y<.075&&right.y>left.y+.035,'non-racket shoe lands first');
+       rearLanding=left;
+      }
+      assert.ok(right.z-left.z>.43,'keep the racket leg forward through landing');
+      assert.ok(rearLanding.distanceTo(left)<.05,'rear foot supports the first push');
+      if(t-hit>.33)assert.ok(right.y<.08,'front shoe takes the load');
+     }
+     if(planted&&t-hit<.11)assert.ok(planted.distanceTo(index===1?left:right)<.09);
+    }
+    assert.ok(peak>.9&&Math.hypot(actor.root.position.x,actor.root.position.z)<.01);
+    if(index===2)assert.ok(rearLanding&&rearTurn<-.47);
+    else if(index===4)assert.ok(span>.60);
+    else assert.ok(span>.90);
+    start+=spanSeconds;
+   }
+  }
  }finally{globalThis.document=previous;}
 });

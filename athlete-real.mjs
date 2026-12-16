@@ -1,7 +1,7 @@
 import {paintBadge} from './festival-kits.mjs';
 import {matchKit,hairCutOffset} from './match-kit.mjs';
 import * as data from './assets/athlete-data.mjs';
-import {FootPlant,courtGait,courtStep,lungeStep} from './footwork.mjs';
+import {FootPlant,PushOff,ScissorStep,courtGait,courtStep,lungeStep,splitStep} from './footwork.mjs';
 import {createCourtShoe} from './court-shoe.mjs';
 import {necklineDistances} from './garment-surfaces.mjs';
 import {shortHairProfile,HAIRLINE_GLSL} from './hair-surface.mjs';
@@ -336,6 +336,14 @@ export function createAthlete(THREE, createRacket,{skinMap=null,mergeGeometries=
   const upper=bones[name],{lower,L1,L2,u,v}=rest[name];
   const origin=root.worldToLocal(upper.getWorldPosition(a));
   const direction=b.copy(target).sub(origin);
+  // A stretched stance may drag the rear toe along the court but must
+  // not pull a grounded ankle up into the air. Keep the leg length fixed.
+  if(name.startsWith('upperleg')&&direction.y<0){
+   const reach=L1+L2-.003;
+   const floorReach=Math.sqrt(Math.max(.0001,reach*reach-direction.y*direction.y));
+   const shrink=Math.min(1,floorReach/Math.max(.001,Math.hypot(direction.x,direction.z)));
+   direction.x*=shrink;direction.z*=shrink;
+  }
   const distance=clamp(direction.length(),Math.abs(L1-L2)+.005,L1+L2-.003);
   direction.normalize();
   const bend=c.copy(pole).sub(origin);
@@ -348,23 +356,25 @@ export function createAthlete(THREE, createRacket,{skinMap=null,mergeGeometries=
   bones[lower].quaternion.setFromUnitVectors(v,direction.multiplyScalar(distance).sub(joint).normalize().applyQuaternion(inv));
  }
  const inverseUpper=new THREE.Quaternion();
- let stride=0,ready=0,carriedX=0,carriedZ=0,stepLane=0,stepHold=0,stepHigh=0,stepLift=0;const footPlants=[new FootPlant(),new FootPlant()];
+ let stride=0,ready=0,carriedX=0,carriedZ=0,stepLane=0,stepHold=0,stepHigh=0,stepLift=0,block=0,pivot=0,settle=0,lastSpeed=0;const footPlants=[new FootPlant(),new FootPlant()],scissorStep=new ScissorStep(),pushOff=new PushOff();
  const smooth=(t,lo,hi)=>{const u=clamp((t-lo)/(hi-lo),0,1);return u*u*(3-2*u);};
- function update({speed=0,dt=1/60,time=0,swing=0,lateral=0,forward=0,shot='clear',anticipation=0,lookY=1.5,lookX=0,split=0,crossover=false,contact=null,lunge=0,approach=null,netVariant='',supportContact=null,jumpHeight=0,landing=0,scissor=null,celebration=0,fist=0,overheadReady=0,overheadTurn=0,inPlace=false,impactOnly=false,stridePhase=null}={}){
+ function update({speed=0,dt=1/60,time=0,swing=0,lateral=0,forward=0,shot='clear',anticipation=0,lookY=1.5,lookX=0,split=0,splitTime=null,threat=0,defense=0,crossover=false,contact=null,lunge=0,approach=null,netVariant='',supportContact=null,jumpHeight=0,landing=0,scissor=null,celebration=0,fist=0,overheadReady=0,overheadTurn=0,inPlace=false,impactOnly=false,stridePhase=null}={}){
   // The callers supply court-space velocity. Lean, crossover and feet
   // must all use the same body frame, including when facing the far baseline.
   const velocity=vec(lateral,0,forward);
   velocity.applyQuaternion(parentQ.copy(root.quaternion).invert());
   lateral=velocity.x;forward=velocity.z;
   const elapsed=impactOnly?0:Math.min(dt,.05);
-  const transfer=1-Math.exp(-9*elapsed);
+  const transfer=1-Math.exp(-16*elapsed);
   carriedX+=(lateral-carriedX)*transfer;carriedZ+=(forward-carriedZ)*transfer;
   const loadX=clamp((lateral-carriedX)*.055,-.14,.14),loadZ=clamp((forward-carriedZ)*.05,-.12,.12);
   const through=smooth(swing,.135,.237)*(1-smooth(swing,.295,.51));
-  const splitPhase=clamp(1-split,0,1);
-  const splitLoad=Math.sin(Math.PI*smooth(splitPhase,.32,1));
-  const hop=.036*Math.sin(Math.PI*smooth(splitPhase,0,.56));
   const gait=courtGait(speed,lateral,forward,Number(crossover));
+  const splitFrame=splitStep(splitTime??(.24-.33*split),threat);
+  const waitingForShot=(1-smooth(speed,1.7,6.8))*(1-smooth(jumpHeight,0,.05));
+  const splitLoad=splitFrame.load*waitingForShot;
+  const splitWidth=splitFrame.width*waitingForShot;
+  const hop=splitFrame.hop*waitingForShot;
   const netStroke=['net','netcross','push','netkill'].includes(shot);
   const attackStep=shot==='netkill'&&swing>0;
   const lanePoint=swing>0&&contact?contact:approach;
@@ -374,59 +384,90 @@ export function createAthlete(THREE, createRacket,{skinMap=null,mergeGeometries=
    const amount=clamp(lunge,0,1);
    if(amount>.04&&lanePoint){
     const turn=stepHold<.05?1:1-Math.exp(-elapsed*21);
-    stepLane+=(clamp(lane,-1.06,1.06)-stepLane)*turn;
+    // Once the lead shoe lands, turning to look down the next flight
+    // must not swivel the lunge or swap the two legs.
+    if(stepHold<.68||swing>0&&swing<.11){
+     stepLane+=(clamp(lane,-1.30,1.30)-stepLane)*turn*(stepHold>.38?.34:1);
+     block+=(defense-block)*turn;
+    }
     stepHigh+=(high-stepHigh)*turn;
     stepLift+=(smooth(lanePoint[1],2.15,2.68)-stepLift)*turn;
    }
    // Leave time for the back foot to drive the body out of the lunge.
-   stepHold=amount>stepHold?amount:Math.max(amount,stepHold-elapsed*(5.4+gait.run*9));
-   if(!amount&&!lanePoint&&speed>=3.6)stepHold=0;
-   if(stepHold===0)stepLane=stepHigh=stepLift=0;
+   const release=elapsed*(speed>2.4?10.6:7.8);
+   stepHold=amount>stepHold?Math.min(amount,stepHold+elapsed*14.7):Math.max(amount,stepHold-release);
+   if(!lanePoint&&!amount&&speed>=3.6)stepHold=Math.max(0,stepHold-3*elapsed);
+   if(stepHold===0)stepLane=stepHigh=stepLift=block=0;
+   // A rear court chasse starts by opening the racket hip. Let it stay
+   // side-on through the final adjustment, then uncoil at contact.
+   const backingOut=netStroke||shot==='lift'||shot==='drive';
+   const backwards=smooth(-forward,.65,3.4)*(.56+.44*gait.retreat)*(backingOut?.42:1);
+   const rear=Math.max(backwards,overheadReady*.93)*(1-stepHold);
+   pivot+=(rear-pivot)*(1-Math.exp(-elapsed*(rear>pivot?20:15)));
+   settle=Math.max(0,settle-elapsed*8.8);
+   if(speed<lastSpeed)settle=Math.min(1,settle+(lastSpeed-speed)*.135);
+   lastSpeed=speed;
   }
-  lunge=Math.max(stepHold,clamp(lunge,0,1))*(1-smooth(jumpHeight,0,.19));
+  lunge=(impactOnly?clamp(lunge,0,1):stepHold)*(1-smooth(jumpHeight,0,.19));
+  const wideBlock=block*lunge;
   const stepTurn=Math.sin(stepLane)*lunge;
   const pounce=lunge*stepHigh;
   const lowStep=lunge-pounce;
   const highReach=pounce*stepLift;
   const toeRise=highReach*.22;
   if(!impactOnly)stride=stridePhase??(stride+elapsed*gait.frequency);
-  const flight=(stride/(Math.PI*2))%.5-gait.stanceEnd;
-  const bound=flight>0?.14*(.5-gait.stanceEnd)*Math.sin(Math.PI*flight/(.5-gait.stanceEnd)):0;
+  pushOff.update(elapsed,gait,speed,stride/(Math.PI*2),jumpHeight===0&&lunge<.47&&!inPlace&&(!scissorStep.weight||scissorStep.age>.086));
+  const cyclePhase=stride/(Math.PI*2)+pushOff.offset;
+  const beat=cyclePhase*Math.PI*2;
+  const flight=cyclePhase%.5-gait.stanceEnd;
+  const bound=flight>0?.076*(.5-gait.stanceEnd)*Math.sin(Math.PI*flight/(.5-gait.stanceEnd)):0;
   const overhead=['smash','slicesmash','clear','drop','slicedrop'].includes(shot),under=shot==='lift'||shot==='serve';
   const power=shot==='smash'?1:shot==='slicesmash'?.83:shot==='clear'?.72:.48;
   ready+=(anticipation-ready)*(1-Math.exp(-15*elapsed));
-  const run=gait.run,motion=Math.sin(stride),t=clamp(swing/.55,0,1),stroke=Math.sin(t*Math.PI);
+  const run=gait.run,motion=Math.sin(beat),t=clamp(swing/.55,0,1),stroke=Math.sin(t*Math.PI);
   const coil=smooth(t,0,.055)*(1-smooth(t,.19,.255)),drive=smooth(t,.14,.245)*(1-smooth(t,.30,.58));
   const hips=smooth(t,.06,.19)*(1-smooth(t,.30,.72)),air=clamp(jumpHeight/.46,0,1);
   const racketPower=shot==='smash'?1:shot==='slicesmash'?.82:shot==='clear'?.26:.48;
   const braced=supportContact?1:0,plant=1-air;
-  const brake=clamp((-loadX*carriedX-loadZ*carriedZ)*1.45,0,1);
+  const brake=Math.max(settle,clamp((-loadX*carriedX-loadZ*carriedZ)*1.45,0,1))*(1-lunge);
   const transferStep=plant*run*(1-lunge);
-  const stepLoad=Math.sin(stride*2-.64)*.5+.5;
-  body.position.y=-.043+hop+bound+toeRise+highReach*.105-(.008+.048*stepLoad+.03*gait.shuffle+.015*gait.retreat)*transferStep
-   -brake*.058+Math.sin(time*2.2)*.002-ready*.078-splitLoad*.078-lowStep*.145+pounce*.043-landing*.064;
+  const stepLoad=Math.sin(beat*2-.64)*.5+.5;
+  const spring=pushOff.pressure*transferStep;
+  const cut=pushOff.turn*spring;
+  const leadX=gait.across*spring,leadZ=gait.along*spring;
+  const alert=ready*(1-braced)*(1-air)*(1-overheadReady)*(1-lunge)*(1-stroke);
+  // Soft forefoot loading between shots. Avoid a deep squat on each stride.
+  const bounce=Math.sin(time*14.4)*alert*(1-run)*(1-splitLoad);
+  const sidelong=pivot*(1-smooth(swing,.035,.185))*(1-splitLoad);
+  const outside=clamp(lateral/4,-1,1);
+  body.position.y=-.043+hop+bound+toeRise+highReach*.105-(.009+.019*stepLoad+.014*gait.shuffle+.008*gait.retreat)*transferStep
+   -brake*.032+Math.sin(time*2.2)*.002-ready*.074-splitLoad*.063-lowStep*.157+pounce*.046-landing*.074
+   +.008*bounce-.016*spring-.012*cut;
   body.position.y+=.048*celebration;
   const waiting=(1-smooth(speed,0,.85))*(1-air)*(1-landing)*(1-celebration)*(1-fist)*(1-lunge)*(1-splitLoad)*(1-overheadReady);
-  const readySway=swing===0&&!supportContact?Math.sin(time*2.1+stride)*waiting:0;
-  const weightShift=transferStep*Math.sin(stride+.24),breath=Math.sin(time*2.65)*(1-run*.65);
+  const readySway=swing===0&&!supportContact?Math.sin(time*5.7)*.78*waiting:0;
+  const weightShift=transferStep*Math.sin(beat+.24),breath=Math.sin(time*2.65)*(1-run*.65);
   const impact=contact&&swing>0?1-smooth(Math.abs(swing-.135),.012,.135):0;
-  const dip=impact*clamp((1.29-(contact?.[1]??1.29))*.54,0,.46);
+  const dip=impact*clamp((1.29-(contact?.[1]??1.29))*.54,0,.46)*(1-.51*lowStep);
   const reachSide=impact*clamp((contact?.[0]??0)+.15,-.95,.95);
-  body.position.x=.018*readySway+(.048+.026*gait.shuffle)*weightShift+reachSide*.11+loadX*.23+.112*stepTurn;
+  body.position.x=.018*readySway+(.022+.014*gait.shuffle)*weightShift+reachSide*.061+loadX*.22
+    +(.117+.147*block)*stepTurn+outside*transferStep*.039+leadX*.051;
   body.position.y-=dip;
-  body.position.z=.093*lunge+.033*loadZ+.03*braced-.023*landing+impact*clamp((contact?.[2]??0)*.16,-.07,.15);
-  bones.root.rotation.y=braced*.19+lunge*.18+.54*stepTurn+weightShift*(.13+.16*gait.cross+.06*gait.retreat)+clamp(lateral*.035,-.19,.19)*run+hips*(overhead?.16:.075);
+  body.position.z=.108*lunge-.08*wideBlock+.12*loadZ+.03*braced-.04*landing+.038*leadZ+
+    impact*clamp((contact?.[2]??0)*.13,-.07,.105);
+  bones.root.rotation.y=braced*.19+.32*(lunge-wideBlock)+.65*stepTurn-.735*sidelong
+   +weightShift*(.091+.15*gait.cross+.042*gait.retreat)+outside*(.27+.19*gait.cross)*transferStep+.107*leadX+hips*(overhead?.16:.075);
   if(shot==='smash')bones.root.rotation.y+=.18*through;
-  bones.root.rotation.z=-weightShift*.055-reachSide*.07-loadX*.40-.072*stepTurn;
-  bones.spine05.rotation.x=.037+run*(.11-.10*gait.retreat)+ready*.17+lowStep*.22-pounce*.083+brake*.091+landing*.105+splitLoad*.10+loadZ+braced*.08;
+  bones.root.rotation.z=-weightShift*.031-reachSide*.065-loadX*.25-.066*stepTurn-.054*leadX;
+  bones.spine05.rotation.x=.044+transferStep*(.135-.124*gait.retreat)+ready*.157+lowStep*.22-pounce*.08+brake*.068+landing*.12+splitLoad*.082+loadZ*.58+braced*.08+.093*leadZ;
   bones.spine05.rotation.y=overhead?power*(-coil*.18+hips*.27):0;
   bones.spine03.rotation.x=.04+run*.03+lowStep*.075+(overhead?power*(-coil*.09+drive*.20):0);
   bones.spine01.rotation.x=-.025-stroke*.035;
   bones.spine01.rotation.y=overhead?power*(-coil*.44+drive*.54):stroke*(netStroke?.06:.16);
   bones.spine01.rotation.z=overhead?power*(coil*.13-drive*.16):0;
   bones.spine05.rotation.x+=dip*.35+breath*.009;
-  bones.spine03.rotation.y=weightShift*(-.134-.11*gait.cross)-stepTurn*.26+(overhead?power*(-coil*.15+drive*.19):impact*.105);
-  bones.spine03.rotation.z=clamp(-lateral*.018,-.10,.10)-loadX*.55-reachSide*.17+weightShift*.035;
+  bones.spine03.rotation.y=weightShift*(-.134-.11*gait.cross)-stepTurn*.26+.28*sidelong+(overhead?power*(-coil*.15+drive*.19):impact*.105);
+  bones.spine03.rotation.z=-outside*.125*transferStep-loadX*.55-reachSide*.14+weightShift*.035-.126*stepTurn;
   bones.spine01.rotation.x+=breath*.014+dip*.16;
   bones.spine03.rotation.z-=readySway*.018;
   bones.spine01.rotation.y+=readySway*.033;
@@ -442,40 +483,72 @@ export function createAthlete(THREE, createRacket,{skinMap=null,mergeGeometries=
    const gazeX=clamp(lookX*.0006,-.002,.002),gazeY=clamp((lookY-1.55)*.0011,-.0015,.0015);
    for(const [part,offset] of [[eye.iris,0],[eye.pupil,0],[eye.glint,-.0018]]){part.position.x=eye.center.x+gazeX+offset;part.position.y=eye.center.y+gazeY+(part===eye.glint?.0021:-.0002);part.visible=blink<.8;}
   }
+  if(!impactOnly)scissorStep.update(elapsed,jumpHeight,scissor,overheadReady>.22||overhead&&swing>0);
   if(!impactOnly)for(let i=0;i<2;i++){
-   const side=i?-1:1,suffix=i?'R':'L',cycle=(stride/(Math.PI*2)+i*.5)%1;
-   const step=courtStep(gait,side,cycle,{ready,brake,split:splitLoad,hop,braced,coil,drive});
-   const finish=lungeStep(side,stepLane,stepHigh);
-   const toe=step.toe+(finish.toe-step.toe)*lunge;
-   const ideal=vec(step.x,step.y,step.z);
-   if(lunge>0){
-    const heel=i?.047*Math.sin(lunge*Math.PI)**2:.026*lunge;
-    ideal.lerp(vec(finish.x,.064,finish.z),lunge);
-    ideal.y+=heel+toeRise;
+   const side=i?-1:1,suffix=i?'R':'L',cycle=(cyclePhase+i*.5+1)%1;
+   const step=courtStep(gait,side,cycle,{ready,brake,split:splitWidth/.165,hop,braced,coil,drive});
+   const finish=lungeStep(side,stepLane,stepHigh,block);
+   const lead=block>.5?side*stepLane>0:Boolean(i);
+   const turn=sidelong*(1-gait.retreat);
+   let toe=step.toe+(finish.toe-step.toe)*lunge-(i?.85:.26)*turn;
+   const ideal=vec(step.x,step.y,step.z+side*turn*.17);
+   if(side===pushOff.impulse){
+    ideal.x+=leadX*.068;
+    ideal.z+=leadZ*.086;
+    ideal.y+=spring*.03;
    }
-   if(jumpHeight>0){
-    footPlants[i].reset();
-    if(scissor===null)ideal.lerp(vec(side*.21,.064,side*(.22-drive*.34)-.08),air);
-    else{
-     const exchange=smooth(scissor,-.63,.67);
-     const tuck=Math.sin(exchange*Math.PI)*(.11+side*.035);
-     ideal.lerp(vec(side*.20,.064+tuck,side*(.25-exchange*.53)-.06),air);
+   if(lunge>0){
+    const progress=lead?smooth(lunge,.015,.76):smooth(lunge,.11,1);
+    const heel=lead?.082*Math.sin(progress*Math.PI):.038*progress;
+    ideal.lerp(vec(finish.x,.064,finish.z),progress);
+    ideal.y+=heel+toeRise;
+    if(lead){
+     const landIn=.053*progress;
+     ideal.x+=clamp(lateral*landIn,-.12,.12);
+     ideal.z+=clamp(forward*landIn,-.12,.12);
     }
    }
-   const planted=footPlants[i].sample(root.localToWorld(ideal.clone()).toArray(),cycle,!inPlace&&speed>.45&&jumpHeight===0&&toeRise<.012,lunge>.03,gait.stanceEnd);
-   const footTarget=root.worldToLocal(vec(...planted));
-   limb('upperleg01.'+suffix,footTarget,vec(side*(.192+ready*.06)+Math.sin(toe)*.35,.48,.8));
+   if(jumpHeight>0)ideal.lerp(vec(side*.21,.064,side*(.22-drive*.34)-.08),air);
+   const leg=scissorStep.weight>0?scissorStep.leg(Boolean(i),speed):null;
+   if(leg){
+    ideal.lerp(vec(leg.x,leg.y,leg.z),leg.weight);
+    toe+=(leg.toe-toe)*leg.weight;
+   }
+   const yaw=root.rotation.y;
+   const push=pushOff.age<.047&&lunge<.35?{
+    age:pushOff.age,x:Math.cos(yaw)*gait.across+Math.sin(yaw)*gait.along,
+    z:Math.cos(yaw)*gait.along-Math.sin(yaw)*gait.across
+   }:null;
+   const target=footPlants[i].place(root.localToWorld(ideal.clone()).toArray(),cycle,{push,
+    dt:elapsed,gait,speed,yaw:toe+yaw,split:splitWidth/.165,lunge,lead,
+    support:leg?.support,free:inPlace||jumpHeight>0||toeRise>.012,ground:root.position.y+.064*root.scale.y
+   });
+   const footTarget=root.worldToLocal(vec(...target.point));
+   toe=target.yaw-yaw;
+   // The knee tracks the line of the second toe, especially for a lateral
+   // block and an open trailing hip. Keep the support leg long.
+   const kneeX=side*(.163+ready*.055)+Math.sin(toe)*(.50+.23*lunge);
+   limb('upperleg01.'+suffix,footTarget,vec(kneeX,.43,.27+.52*Math.cos(toe)));
    const foot=bones['foot.'+suffix];
-   const toePitch=step.pitch*(1-lunge)+finish.pitch*lunge+air*(.39+side*.12);
+   const heelFirst=lead?-.23*Math.sin(Math.PI*smooth(lunge,.29,.88)):0;
+   const toePitch=step.pitch*(1-lunge)+finish.pitch*lunge+heelFirst+air*(.39+side*.12);
    foot.rotation.set(toePitch,toe,side*air*.075+step.roll*(1-lunge),'YXZ');
    foot.quaternion.premultiply(localRotation(foot.parent,parentQ).invert());
    const localFoot=root.worldToLocal(foot.getWorldPosition(new THREE.Vector3()));soleShadows[i].position.set(localFoot.x,.01-jumpHeight,localFoot.z+.055);soleShadows[i].material.opacity=.58*(1-clamp((localFoot.y+jumpHeight-.064)/.16,0,.97));
   }
   shadow.position.y=.009-jumpHeight;shadow.material.opacity=.4/(1+jumpHeight);
-  const hand=vec(-.24-run*.035-motion*run*.035,1.24+ready*.19,.28+Math.cos(stride)*run*.07);
+  const hand=vec(-.24-run*.035-motion*run*.035,1.24+ready*.19,.28+Math.cos(beat)*run*.07);
   const pole=vec(-.47,1.08,-.02);
   const pump=transferStep*(1-stroke)*(1-.64*gait.shuffle);
-  hand.z+=Math.cos(stride)*pump*.128;hand.y+=stepLoad*pump*.054;
+  hand.z+=Math.cos(beat)*pump*.128-.15*sidelong;hand.y+=stepLoad*pump*.054+.15*sidelong;
+  // Carry the head of the racket in front of the body, with quiet elbows.
+  // Let the non-racket arm counterbalance the first push into a corner.
+  const guard=alert*(1-smooth(swing,0,.05)+smooth(swing,.397,.55));
+  hand.x+=.046*guard+.108*leadX-.052*splitLoad-.09*sidelong;
+  hand.y-=.213*guard+.074*spring;
+  hand.z+=.103*guard+.059*leadZ;
+  pole.z+=.098*guard;
+  hand.y-=.098*splitLoad+.071*brake+.041*gait.shuffle*transferStep;
   if(!swing&&pounce>0){
    hand.lerp(vec(-.35+stepTurn*.22,1.62,.45),pounce);
    pole.lerp(vec(-.51,1.31,.12),pounce);
@@ -559,7 +632,7 @@ export function createAthlete(THREE, createRacket,{skinMap=null,mergeGeometries=
     bones.spine03.rotation.x+=.17*snap-.065*opening;
    }
   }
-  const racketY=vec(-.08,.86,.30);
+  const racketY=vec(-.08+.22*guard+.18*leadX,.86-.24*guard,.30+.5*guard);
   if(braced&&!swing)racketY.set(.83,.24,.51);
   if(shot==='lift'&&swing>0){
    hand.y-=opening*.22;hand.lerp(vec(-.21,1.52,.53),through);
@@ -582,10 +655,34 @@ export function createAthlete(THREE, createRacket,{skinMap=null,mergeGeometries=
    }
    if(shot==='netkill')racketY.lerp(vec(.12,-.46,.88),through);
   }
+  // Lead with the racket hand on the way into a low step. The free arm
+  // counters the turn instead of leaving both hands raised over the chest.
+  if(lowStep>0&&lanePoint){
+   const x=clamp(lanePoint[0],-.89,.89);
+   const extend=smooth(lowStep,.03,.55)*(1-smooth(swing,.20,.48));
+   const level=clamp(lanePoint[1]+.014,.63,1.16);
+   hand.lerp(vec(x*.58-.075,level,.53+block*.035),extend);
+   pole.lerp(vec(-.31+x*.28,.88,.085),extend);
+   racketY.lerp(vec(x*.75,.16+through*.27,.85-block*.39),extend);
+  }
   if(impact){
    const shoulder=root.worldToLocal(bones['upperarm01.R'].getWorldPosition(vec()));
    const aim=vec(...contact).sub(shoulder),extension=smooth(aim.length(),.40,.98);
+   const reach=aim.length();
    racketY.normalize().lerp(aim.normalize(),impact*(.45+.55*extension));
+   // For a close block the shaft points across the travel lane. Aiming
+   // straight along the upper arm would put the grip behind the shoulder.
+   // Intersect the arm and shaft reach spheres on the front of the body.
+   const close=smooth(lowStep,.13,.71)*(1-smooth(reach,.56,.93));
+   if(close>0&&reach>.05){
+    const radius=.43,length=.48;
+    const along=clamp((reach*reach+radius*radius-length*length)/(2*reach),-.4,.425);
+    const front=vec(-.22,-.34,1);
+    front.addScaledVector(aim,-front.dot(aim)).normalize();
+    const cross=aim.clone().multiplyScalar(reach-along)
+      .addScaledVector(front,-Math.sqrt(radius*radius-along*along)).normalize();
+    racketY.lerp(cross,smooth(impact,0,.76)*close);
+   }
   }
   racketY.normalize();const handX=vec(-1,0,.2);handX.addScaledVector(racketY,-handX.dot(racketY)).normalize();
   handX.negate();const handZ=handX.clone().cross(racketY).normalize();
@@ -596,6 +693,13 @@ export function createAthlete(THREE, createRacket,{skinMap=null,mergeGeometries=
    const headOffset=racket.position.clone().applyQuaternion(worldWrist).addScaledVector(racketY,.51);
    const goal=vec(...contact).sub(headOffset),weight=clamp(1-Math.abs(swing-.135)/.135,0,1);
    hand.lerp(goal,weight*weight*(3-2*weight));pole.lerp(vec(clamp(hand.x*1.15-.23,-.69,.30),netStroke?.76:1.25,netStroke?.05:-.12),weight);
+  }
+  if(lowStep>0&&lanePoint){
+   const shoulder=root.worldToLocal(bones['upperarm01.R'].getWorldPosition(vec()));
+   const brace=smooth(lowStep,.12,.67)*(1-smooth(swing,.23,.49));
+   const reach=shoulder.z+.28;
+   hand.z+=Math.max(0,reach-hand.z)*brace*(1-impact);
+   pole.lerp(vec(shoulder.x-.22,shoulder.y-.28,shoulder.z+.14),brace);
   }
   limb('upperarm01.R',hand,pole);
   // Roll the grip along the forearm through preparation and recovery. During
@@ -610,15 +714,20 @@ export function createAthlete(THREE, createRacket,{skinMap=null,mergeGeometries=
   const roll=twist*smooth(along.length(),.05,.24)*(1-impact);
   worldWrist.premultiply(new THREE.Quaternion().setFromAxisAngle(racketY,roll));
   if(!impactOnly){
-   const balance=vec(.26+stroke*.15-motion*run*.105+drive*.19+landing*.07,1.11+ready*.12+coil*.41+stroke*.12-drive*.17+overheadReady*.24,.24+.105*ready+coil*.31-drive*.25+Math.cos(stride)*run*.075-lunge*.28+overheadReady*.18);
+   const balance=vec(.26+stroke*.15-motion*run*.105+drive*.19+landing*.07,1.11+ready*.12+coil*.41+stroke*.12-drive*.17+overheadReady*.24,.24+.105*ready+coil*.31-drive*.25+Math.cos(beat)*run*.075-lunge*.28+overheadReady*.18);
    balance.x+=.088*lunge+.06*splitLoad+.14*gait.shuffle*transferStep;
-   balance.z-=.09*lunge+.24*Math.cos(stride)*pump;
-   balance.y+=hop+.063*brake;
+   balance.z-=.09*lunge+.24*Math.cos(beat)*pump;
+   balance.y+=hop+.033*brake-.106*splitLoad-.14*guard-.052*spring;
+   balance.x+=.108*guard-.081*leadX;
+   balance.z-=.049*guard+.082*leadZ;
+   balance.lerp(vec(.26,1.57,.54),sidelong*.81);
+   balance.lerp(vec(.61-.16*stepTurn,1.12,-.23),lowStep*.87);
    if(shot==='lift'||netStroke)balance.lerp(vec(.57-stepTurn*.15,1.17+pounce*.21,-.24),Math.max(through,lunge*.81));
    if(shot==='smash')balance.lerp(vec(.26,1.69,.43),opening).lerp(vec(.21,1.02,-.16),through);
    if(shot==='clear')balance.lerp(vec(.53,1.21,-.15),through);
    if(shot==='netcross'||shot==='slicedrop')balance.lerp(vec(.69,1.25,-.24),through);
    if(shot==='drive')balance.lerp(vec(.47,1.18,-.17),through);
+   balance.lerp(vec(.51,1.02,-.23),wideBlock);
    limb('upperarm01.L',balance,vec(.38,.8,.04));
   }
   localRotation(bones['wrist.R'].parent,parentQ);bones['wrist.R'].quaternion.copy(parentQ.invert().multiply(worldWrist));bones['wrist.L'].rotation.set(-.1,0,.12);
@@ -686,6 +795,9 @@ export function createAthlete(THREE, createRacket,{skinMap=null,mergeGeometries=
   root.userData.kit=kit.key;
  }
  setKit();
- update();return {root,body,torso,head,legs:[bones['upperleg01.L'],bones['upperleg01.R']],knees:[bones['lowerleg01.L'],bones['lowerleg01.R']],arms:[bones['upperarm01.L'],bones['upperarm01.R']],elbows:[bones['lowerarm01.L'],bones['lowerarm01.R']],wrists:[bones['wrist.L'],bones['wrist.R']],skeleton,meshes,bones,bind,shoes,racket,update,setKit,setFace,wardrobeMaterials:[polo,trousers,jersey,shorts],setWristband,resetFeet:()=>{footPlants.forEach(foot=>foot.reset());ready=0;carriedX=0;carriedZ=0;stride=0;stepLane=0;stepHold=0;stepHigh=0;stepLift=0;}};
+ update();
+ // The first game frame supplies the actual court position and facing.
+ footPlants.forEach(foot=>foot.reset());
+ return {root,body,torso,head,legs:[bones['upperleg01.L'],bones['upperleg01.R']],knees:[bones['lowerleg01.L'],bones['lowerleg01.R']],arms:[bones['upperarm01.L'],bones['upperarm01.R']],elbows:[bones['lowerarm01.L'],bones['lowerarm01.R']],wrists:[bones['wrist.L'],bones['wrist.R']],skeleton,meshes,bones,bind,shoes,racket,update,setKit,setFace,wardrobeMaterials:[polo,trousers,jersey,shorts],setWristband,resetFeet:()=>{pushOff.reset();scissorStep.reset();footPlants.forEach(foot=>foot.reset());ready=0;carriedX=0;carriedZ=0;stride=0;stepLane=0;stepHold=0;stepHigh=0;stepLift=0;block=0;pivot=0;settle=0;lastSpeed=0;}};
 }
 

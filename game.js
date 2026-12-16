@@ -1403,7 +1403,7 @@ function opponentHit() {
   opponent.action=(plan.backhand&&['net','netcross','push','netkill'].includes(type)?'反手 · ':'')+plan.action;opponent.actionAt=state.timer;
   opponent.history.push({type,action:plan.action,target:{...plan.target},executedTarget:{...(shot?.target||plan.target)},fault:shot?.fault||null});opponent.history=opponent.history.slice(-6);
   opponent.actionCounts[plan.action]=(opponent.actionCounts[plan.action]||0)+1;
-  if(ball.pos.z>-2.6&&['net','netcross','push','netkill'].includes(type)){opponent.netHold=.48;opponent.netLunge=Math.max(opponent.netLunge,type==='netkill'?.95:.78);}
+  if(ball.pos.z>-2.6&&['net','netcross','push','netkill'].includes(type)){opponent.netHold=.073;opponent.netLunge=Math.max(opponent.netLunge,type==='netkill'?.95:.78);}
   ball.spin=plan.spin||(['netcross','slicedrop','slicesmash'].includes(type)?1.2+level.netSkill:0);ball.spinAt=state.timer;
   if(!training)opponent.energy=Math.max(15,opponent.energy-(['smash','slicesmash'].includes(type)?6.5:3.2)/level.stamina);
   hitSound(type,true);refreshPrediction();recordSpeed();ball.trail.length=0;
@@ -1509,7 +1509,7 @@ function stepPlayerGait(dt){
   const vx=player.vel.x+(player.dashVX||0),vz=player.vel.z+(player.dashVZ||0);
   const speed=Math.hypot(vx,vz);
   if(speed<.03)return;
-  const c=Math.cos(state.yaw),s=Math.sin(state.yaw);
+  const facing=clamp(state.yaw,-.48,.48),c=Math.cos(facing),s=Math.sin(facing);
   const gait=courtGait(speed,-c*vx+s*vz,-s*vx-c*vz,playerCrossover(vx,vz));
   const last=Math.floor(player.step/Math.PI);
   player.step+=gait.frequency*dt;
@@ -1598,10 +1598,17 @@ function opponentJump(time){
   const phase=(time-(opponent.jumpPeakAt??-10))/Math.max(.01,opponent.jumpDuration||.23);
   return Math.max(0,1-phase*phase)*(opponent.jumpAmplitude||0);
 }
+function advanceOpponentStroke(dt){
+  if(opponent.swing<=0)return;
+  const timing=strokeTiming(opponent.shot);
+  const rate=opponent.swing<.135?1:.415/(timing.recovery-timing.contact);
+  opponent.swing+=dt*rate;
+  if(opponent.swing>=.55)opponent.swing=0;
+}
 function updateOpponent(dt) {
   if (training) {
     opponent.facing=damp(opponent.facing||0,Math.atan2(-opponent.pos.x,4-opponent.pos.z),8,dt);
-    if (opponent.swing>0) opponent.swing=opponent.swing+dt<.55?opponent.swing+dt:0;
+    advanceOpponentStroke(dt);
     return;
   }
   const level=currentOpponentLevel(),scriptedOpponent=state.mode==='targets'||state.tutorial;
@@ -1640,7 +1647,7 @@ function updateOpponent(dt) {
   const dist=Math.hypot(ball.pos.x-opponent.pos.x,ball.pos.z-opponent.pos.z),reach=scriptedOpponent?1.25:level.reach;
   opponent.netHold=Math.max(0,opponent.netHold-dt);
   const netReach=incoming&&ball.active&&ball.pos.z>-2.6&&ball.pos.y<1.75&&dist<1.65;
-  opponent.netLunge=damp(opponent.netLunge,netReach?.9:opponent.netHold>0?.72:0,netReach?15:8,dt);
+  opponent.netLunge=damp(opponent.netLunge,netReach?.9:opponent.netHold>0?.65:0,netReach?21:19,dt);
   if(incoming&&ball.active&&state.mode!=='targets'&&opponent.defenseRally!==state.rally){
     const windup=scriptedOpponent||level.tier<7?5:level.tier<9?7:8;
     const lead=windup/120;
@@ -1688,14 +1695,16 @@ function updateOpponent(dt) {
   }
   const speed=Math.hypot(opponent.vel.x,opponent.vel.z);
   if(!scriptedOpponent)opponent.energy=clamp(opponent.energy+(state.phase!=='rally'?16*level.stamina:speed>2?-speed*1.25/level.stamina:7*level.stamina)*dt,15,100);
-  const before=opponent.step;opponent.step+=dt*speed*2.7;
-  if(speed>.95&&Math.floor(before*1.55)!==Math.floor(opponent.step*1.55))noise(.045,210,.024,'lowpass',clamp((opponent.pos.x-player.pos.x)/5,-.9,.9));
+  const before=opponent.step;
+  const footRate=courtGait(speed,opponent.vel.x,opponent.vel.z,opponent.crossStep).frequency;
+  if(opponentJump(state.timer)===0)opponent.step+=dt*footRate;
+  if(speed>.95&&Math.floor(before/Math.PI)!==Math.floor(opponent.step/Math.PI))noise(.045,210,.024,'lowpass',clamp((opponent.pos.x-player.pos.x)/5,-.9,.9));
   const angle=incoming?Math.atan2(ball.pos.x-opponent.pos.x,Math.max(.6,ball.pos.z-opponent.pos.z)):Math.atan2(player.pos.x-opponent.pos.x,player.pos.z-opponent.pos.z);
   const playerAngle=Math.atan2(player.pos.x-opponent.pos.x,player.pos.z-opponent.pos.z);
   const facing=level.boss?opponentFacingPlayer(angle,playerAngle):angle;
   const coilDirection=clamp((intercept?.x??opponent.pos.x)-opponent.pos.x,-1,1);
   opponent.facing=damp(opponent.facing||0,clamp(facing+coilDirection*.27*opponent.overheadReady,-1.4,1.4),8,dt);
-  if(opponent.swing>0){opponent.swing+=dt;if(opponent.swing>.55)opponent.swing=0;}
+  advanceOpponentStroke(dt);
 }
 function updateBall(dt) {
   if (!ball.active) {
@@ -1913,25 +1922,37 @@ function syncPlayerVisibility(){
 }
 // Initiate the last step while the shuttle is still approaching. Each avatar
 // sees the intercept in its own local frame, even when facing diagonally.
-function approachNet(avatar,spot,side){
- if(!spot||Math.abs(spot.z)>2.15||spot.y>2.7||side*ball.vel.z<=0)return null;
+function finalStep(avatar,spot,side){
+ if(!spot||spot.y>2.7||side*ball.vel.z<=0)return null;
+ const close=Math.abs(spot.z)<=2.15;
+ if(!close&&spot.y>1.58)return null;
  const gap=(spot.z-ball.pos.z)/ball.vel.z/ballTimeScale();
- if(gap<-.11||gap>.30)return null;
+ if(gap<-.10||gap>.28)return null;
  const point=avatar.root.worldToLocal(V(spot.x,spot.y,spot.z));
  const distance=Math.hypot(point.x,point.z);
- if(distance>2.1||point.z<-.15)return null;
- const proximity=clamp((2.1-distance)/.85,0,1);
- const load=clamp((.30-gap)/.25,0,1)*proximity;
- return {point:point.toArray(),amount:load*(spot.y>1.7?.70:.81)};
+ if(distance>2.25||point.z<-.22)return null;
+ const defense=close?0:clamp((Math.abs(point.x)-.28)/.43,0,1);
+ if(!close&&defense===0)return null;
+ const proximity=clamp((2.25-distance)/1.15,0,1);
+ const load=clamp((.255-gap)/.204,0,1)*proximity;
+ const reach=close?(spot.y>1.7?.64:.87):defense*.93;
+ return {point:point.toArray(),amount:load*reach,defense};
+}
+// Use the other racket's lead time, not just the first incoming frame.
+// The player can push off immediately, including when moving manually.
+function splitTiming(receiving,hitTime,windup,height){
+ const age=receiving?state.timer-hitTime:windup;
+ if(!Number.isFinite(age)||age<-.09||age>.24)return {};
+ return {splitTime:age,threat:clamp((height-1.68)/.8,0,1)};
 }
 function strokeStep(swing,strength){
  // Normalized avatar time puts contact at .135. Plant just before contact
  // and allow the lead knee to extend again on the return to base.
- const u=clamp(swing/.125,0,1),v=clamp((swing-.17)/.36,0,1);
+ const u=clamp(swing/.112,0,1),v=clamp((swing-.159)/.287,0,1);
  return strength*u*u*(3-2*u)*(1-v*v*(3-2*v));
 }
 function updatePlayerAvatar(dt,impactOnly=false){
- const avatar=ensurePlayerAvatar();avatar.root.position.copy(impactOnly?player.pos:player.renderPos);avatar.root.position.y=state.jump;avatar.root.rotation.y=Math.PI+state.yaw;
+ const avatar=ensurePlayerAvatar();avatar.root.position.copy(impactOnly?player.pos:player.renderPos);avatar.root.position.y=state.jump;avatar.root.rotation.y=Math.PI+clamp(state.yaw,-.48,.48);
  avatar.root.updateMatrixWorld(true);
  const point=state.swing>0&&state.contactPoint?avatar.root.worldToLocal(state.contactPoint.clone()):null;
  const contact=point&&Math.hypot(point.x,point.z)<2.2&&point.y<3.5?point.toArray():null;
@@ -1941,16 +1962,19 @@ function updatePlayerAvatar(dt,impactOnly=false){
  const receiving=ball.active&&state.lastHitter==='opponent';
  const readiness=receiving?clamp((9-Math.hypot(ball.pos.x-player.pos.x,ball.pos.z-player.pos.z))/8,.42,1):holding?0:.48;
  const vx=player.vel.x+(player.dashVX||0),vz=player.vel.z+(player.dashVZ||0),strideSpeed=Math.hypot(vx,vz);
- const split=receiving&&state.jump===0?clamp(1-(state.timer-state.receiveStarted)/.21,0,1)*clamp(1.65-strideSpeed*.19,0,1):0;
- const reach=point&&point.y<1.5?clamp((Math.hypot(point.x,point.z)-.28)*1.16,0,1):0;
+ const windup=opponent.strikePlan?state.timer-opponent.strikePlan.at:
+   opponent.swing>0&&opponent.swing<.135?opponent.swing-.135:null;
+ const timing=splitTiming(receiving,state.receiveStarted,windup,opponent.contactPoint?.y??ball.pos.y);
+ const reach=point&&kind!=='serve'&&point.y<1.5?clamp((Math.hypot(point.x,point.z)-.28)*1.16,0,1):0;
  const swing=impactOnly||state.impactFrame==='player'?.135:avatarSwingTime(state.swing,state.contactElapsed||.07,Math.max(strokeTiming(kind).recovery,(state.contactElapsed||.07)+.15));
- const approach=receiving?approachNet(avatar,state.prediction?.intercept,1):null;
+ const approach=receiving?finalStep(avatar,state.prediction?.intercept,1):null;
+ const defense=point&&point.y<1.6&&player.pos.z>2.42?clamp((Math.abs(point.x)-.24)/.49,0,1):approach?.defense||0;
  const netLunge=strokeStep(swing,Math.max(reach,netShot&&point&&player.pos.z<3.2?(kind==='netkill'?.89:.74):0));
  const dashLunge=state.mode==='online'?(player.dashVZ<-2?.65:0):dash.remaining>0&&vz<-2 ? .7*Math.sin(Math.PI*(1-dash.remaining/.19)) : 0;
  avatar.update({dt,time:state.timer,speed:strideSpeed,swing,approach:approach?.point,
   lateral:vx,forward:vz,shot:kind,contact,supportContact:support,jumpHeight:state.jump,
   lookY:ball.pos.y,lookX:Math.cos(avatar.root.rotation.y)*(ball.pos.x-player.pos.x)-Math.sin(avatar.root.rotation.y)*(ball.pos.z-player.pos.z),anticipation:holding?0:readiness,
-  split,stridePhase:player.step,crossover:playerCrossover(vx,vz),lunge:Math.max(netLunge,dashLunge,approach?.amount||0),
+  ...timing,defense,stridePhase:player.step,crossover:playerCrossover(vx,vz),lunge:Math.max(netLunge,dashLunge,approach?.amount||0),
   netVariant:kind==='netcross'?'勾对角':kind==='net'?'搓网':kind==='netkill'?'扑球':kind==='push'?'推后场':'',
   overheadReady:state.swing?0:state.overheadReady,overheadTurn:state.swing?0:state.overheadTurn,
   landing:jumping.landing,celebration:waveAmount(),fist:pointGesture('fist'),impactOnly});
@@ -2042,11 +2066,15 @@ function updateOpponentModel(dt,impactOnly=false) {
  const contact=strike?bot.root.worldToLocal(strike.clone()).toArray():null;
  const rivalSpot=state.mode==='online'?onlineFrame?.players[1-onlineSeat]?.intercept:null;
  const incomingPoint=state.mode==='online'?(rivalSpot&&courtView(rivalSpot,1)):state.prediction?.intercept;
- const approach=receiving?approachNet(bot,incomingPoint,-1):null;
+ const approach=receiving?finalStep(bot,incomingPoint,-1):null;
+ const defense=opponent.swing&&contact&&contact[1]<1.6&&opponent.pos.z< -2.42?
+   clamp((Math.abs(contact[0])-.24)/.49,0,1):approach?.defense||0;
+ const windup=state.swing>0&&state.swing<state.contactElapsed?state.swing-state.contactElapsed:null;
+ const timing=splitTiming(receiving,opponent.splitAt??-10,windup,state.contactPoint?.y??ball.pos.y);
  const netShot=['net','netcross','push','netkill'].includes(opponent.shot)&&opponent.pos.z>-3.2;
- const netLunge=netShot?strokeStep(opponent.swing,opponent.shot==='netkill'?.89:.74):0;
+ const netLunge=strokeStep(opponent.swing,netShot?(opponent.shot==='netkill'?.89:.74):defense);
  const onlineCross=playerCrossover(-opponent.vel.x,-opponent.vel.z);
- bot.update({speed:Math.hypot(opponent.vel.x,opponent.vel.z),dt,time:state.timer,swing:state.impactFrame==='opponent'?.135:opponent.swing,lateral:opponent.vel.x,forward:opponent.vel.z,shot:opponent.shot||'clear',jumpHeight:jump,anticipation:near,lookY:ball.pos.y,lookX:Math.cos(bot.root.rotation.y)*(ball.pos.x-opponent.pos.x)-Math.sin(bot.root.rotation.y)*(ball.pos.z-opponent.pos.z),split:Math.max(0,1-(state.timer-(opponent.splitAt??-10))/.25),crossover:state.mode==='online'?onlineCross:opponent.crossStep||0,approach:approach?.point,lunge:Math.max(netLunge,approach?.amount||0,state.mode==='online'?0:opponent.netLunge||0),netVariant:opponent.action,contact,impactOnly,landing,scissor:jump>0?airPhase:null,overheadReady:opponent.overheadReady||0});
+ bot.update({speed:Math.hypot(opponent.vel.x,opponent.vel.z),dt,time:state.timer,swing:state.impactFrame==='opponent'?.135:opponent.swing,lateral:opponent.vel.x,forward:opponent.vel.z,shot:opponent.shot||'clear',jumpHeight:jump,anticipation:near,lookY:ball.pos.y,lookX:Math.cos(bot.root.rotation.y)*(ball.pos.x-opponent.pos.x)-Math.sin(bot.root.rotation.y)*(ball.pos.z-opponent.pos.z),...timing,defense,stridePhase:state.mode==='online'||training?null:opponent.step,crossover:state.mode==='online'?onlineCross:opponent.crossStep||0,approach:approach?.point,lunge:Math.max(netLunge,approach?.amount||0,state.mode==='online'||opponent.swing>.25?0:opponent.netLunge||0),netVariant:opponent.action,contact,impactOnly,landing,scissor:jump>0?airPhase:null,overheadReady:opponent.overheadReady||0});
  if(impactOnly)return;
  bot.label.visible=state.controlsVisible&&!state.focus;bot.label.quaternion.copy(camera.quaternion);bot.label.rotation.x=0;bot.label.rotation.z=0;
 }
@@ -2388,7 +2416,7 @@ function fixedUpdate(dt) {
 
 function animate() {
   if(graphicsLost)return;
-  const frameNow=performance.now(),rawFrameMs=renderBudget.take(frameNow,{screen:state.screen,hidden:document.hidden});
+  const frameNow=performance.now(),rawFrameMs=renderBudget.take(frameNow,{screen:state.screen==='inspect'&&state.inspectPose==='run'?'footwork':state.screen,hidden:document.hidden});
   if(rawFrameMs===null)return;
   lastFrameTime=frameNow;
   if(state.screen==='racket-inspect'){racketGallery.render(renderer);return;}
@@ -2410,12 +2438,16 @@ function animate() {
     bot.root.position.set(-.6,0,-4.3);bot.root.rotation.y=0;bot.label.visible=true;bot.update({time:menuTime,dt});
     shuttle.position.set(.3, 1.3 + Math.sin(menuTime * 1.7) * .08, 4.2); shuttle.rotation.set(.2, menuTime * .25, -.3); shuttleShadow.position.set(.3, .012, 4.2); shuttleShadow.scale.setScalar(1); landingMarker.visible = false; targetMarker.visible = false;aimMarker.visible=false; racket.visible = false;
   } else if(state.screen==='inspect'){
-    state.inspectTime=(state.inspectTime||0)+dt;const time=state.inspectTime,pose=state.inspectPose||'idle';
+    const pose=state.inspectPose||'idle',step=pose==='run'&&state.slowSteps?dt*.5:dt;
+    const time=state.inspectTime=(state.inspectTime||0)+step;
     const avatar=ensurePlayerAvatar(),frame=posePreview(pose,time);
-    avatar.root.visible=true;avatar.root.position.set(0,frame.jumpHeight||0,0);avatar.root.rotation.y=0;
-    avatar.update({time,dt,...frame});
-    studio??=createStudio(THREE,scene);
-    studio.render(presentation,avatar,state);
+    if(frame.caption&&frame.caption!==state.stepCaption){
+      state.stepCaption=frame.caption;$('#step-caption').textContent=frame.caption;
+    }
+    avatar.root.visible=true;avatar.root.position.set(frame.x||0,frame.jumpHeight||0,frame.z||0);avatar.root.rotation.y=0;
+    avatar.update({time,dt:step,...frame});
+    studio??=createStudio(THREE,scene,shuttle);
+    studio.render(presentation,avatar,state,false,frame.ball);
     return;
   } else if(state.screen==='hand-inspect'){
     racket.visible=true;bot.label.visible=false;landingMarker.visible=targetMarker.visible=aimMarker.visible=shuttleShadow.visible=false;
@@ -2694,7 +2726,7 @@ function stepOnlineView(dt){
       stats:state.playerStats,
       racketStyle:state.racketStyle,
     });
-    onlineInputAt=now+22;
+    onlineInputAt=now+16;
   }
   const mine=onlineFrame.players[onlineSeat], rival=onlineFrame.players[1-onlineSeat];
   const ahead=onlineConnected?clamp((now-onlineArrival)/1000,0,.05):0;
@@ -2707,9 +2739,12 @@ function stepOnlineView(dt){
   }
   player.vel.copy(mine.vel);
   opponent.vel.copy(courtView(rival.vel,1));
-  const blend=1-Math.exp(-38*dt);
+  const blend=1-Math.exp(-44*dt);
   const remote=courtView(rival.pos,1);
-  player.pos.lerp(V().copy(mine.pos).addScaledVector(player.vel,ahead),1-Math.exp(-53*dt));
+  const localVelocity=V().copy(player.vel);
+  if(mine.dash)localVelocity.set(player.dashVX,0,player.dashVZ);
+  if(rival.dash)opponent.vel.set(-rival.dash.x*8.5,0,-rival.dash.z*8.5);
+  player.pos.lerp(V().copy(mine.pos).addScaledVector(localVelocity,ahead),1-Math.exp(-84*dt));
   opponent.pos.lerp(V().copy(remote).addScaledVector(opponent.vel,ahead),blend);
   player.speed=Math.hypot(player.vel.x,player.vel.z);
   opponent.facing=damp(opponent.facing,Math.atan2(player.pos.x-opponent.pos.x,player.pos.z-opponent.pos.z),9,dt);
@@ -2803,8 +2838,14 @@ function restorePreferences(){
   if(prefs.assistSettingsVersion!==1)savePreferences();
   applyCourtPalette(prefs.courtPalette||'event');applyQuality($('#quality').value);updateDifficultyUI();updateCharacterPreview();refreshPlayerCosmeticOptions();
 }
-function showPlayer(){const avatar=ensurePlayerAvatar();for(const [material,original] of avatar.fadeMaterials)material.opacity=original;avatar.coverage=1;avatar.resetFeet();bot.root.visible=false;state.screen='inspect';state.inspectYaw=.16;state.inspectDistance=3.92;$('#showroom-framing').textContent='看正脸';$('#studio-turn').textContent='看背面';state.inspectPitch=.078;state.inspectPose='idle';state.inspectTime=0;refreshPlayerCosmeticOptions();
- for(const button of document.querySelectorAll('.showroom-actions button'))button.classList.toggle('active',button.id==='pose-idle');
+function setStepSpeed(slow){
+ state.slowSteps=slow;
+ $('#step-speed').textContent=slow?'0.5× 慢放':'1× 原速';
+ $('#step-speed').setAttribute('aria-pressed',String(slow));
+}
+function showPlayer(pose='idle'){
+ const avatar=ensurePlayerAvatar();for(const [material,original] of avatar.fadeMaterials)material.opacity=original;avatar.coverage=1;avatar.resetFeet();bot.root.visible=false;state.screen='inspect';state.inspectYaw=.16;state.inspectDistance=3.92;$('#showroom-framing').textContent='看正脸';$('#studio-turn').textContent='看背面';state.inspectPitch=.078;state.inspectPose=pose;state.inspectTime=0;refreshPlayerCosmeticOptions();
+ for(const button of document.querySelectorAll('.showroom-actions button'))button.classList.toggle('active',button.id==='pose-'+pose);
  keys.clear();hitIntent.clear();document.exitPointerLock?.();$('#menu').classList.add('hidden');$('#hud').classList.add('hidden');$('#showroom').classList.remove('hidden');$('#pause-overlay').classList.add('hidden');document.body.classList.remove('playing');
  $('#cosmetic-options [aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});
 }
@@ -2856,12 +2897,13 @@ function bindEvents() {
    state.inspectDistance=1.09;$('#showroom-framing').textContent='看全身';
    $('#pose-idle').click();
   };
-  $('#showroom-btn').addEventListener('click',showPlayer);$('#showroom-close').addEventListener('click',exitGame);
+  $('#showroom-btn').addEventListener('click',()=>showPlayer());$('#showroom-close').addEventListener('click',exitGame);
   $('#photo-btn').addEventListener('click',()=>{studio.render(presentation,playerAvatar,state,true);const link=document.createElement('a');link.download='feather-court-5-photo.jpg';link.href=canvas.toDataURL('image/jpeg',.94);link.click();});
   $('#cosmetic-options').addEventListener('click',event=>{const option=event.target.closest('[data-cosmetic]');if(option&&!option.disabled)equipPlayerCosmetic(option.dataset.cosmetic);});
   $('#player-card-btn').addEventListener('click',()=>exportPlayerCard().catch(()=>{}));
   $('#save-scorecard').addEventListener('click',()=>exportMatchScorecard().catch(()=>{}));
   $('#share-scorecard').addEventListener('click',()=>exportMatchScorecard(true).catch(()=>{}));
+  $('#step-speed').onclick=()=>setStepSpeed(!state.slowSteps);
   for(const pose of ['idle','run','swing','lunge','pounce','smash','cheer'])$('#pose-'+pose).addEventListener('click',()=>{state.inspectPose=pose;state.inspectTime=0;player.step=0;playerAvatar?.resetFeet();if(pose!=='idle'&&state.inspectDistance<2)$('#showroom-framing').click();for(const name of ['idle','run','swing','lunge','pounce','smash','cheer'])$('#pose-'+name).classList.toggle('active',name===pose);});
   $('#focus-btn').addEventListener('click',()=>setControlsVisible(!state.controlsVisible));$('#focus-toggle').addEventListener('change',e=>setFocus(e.target.checked));$('#motion').addEventListener('input',e=>state.motion=Number(e.target.value));
   for(const id of ['difficulty','match-points','quality','focus-toggle','motion','sensitivity','pace','assist-toggle','comfortable-toggle'])$('#'+id).addEventListener('change',()=>savePreferences());
@@ -3446,8 +3488,12 @@ async function init() {
       const league=document.createElement('button');league.id='run-league-test';league.textContent='验证十档比赛回球与对手发球';panel.insertBefore(league,$('#test-result'));
       league.addEventListener('click',()=>{
         const results=[],savedLevel=$('#difficulty').value,savedPoints=$('#match-points').value,careerBefore=career;
+        const savedId=state.currentOpponentId,savedSeed=rng;
         try{
           $('#match-points').value='11';
+          // Exercise every difficulty with the same roster and random stream.
+          // Random exhibition opponents can override the selected difficulty.
+          state.currentOpponentId=EXHIBITION_ROSTER[0];rng=1481;
           for(const [index,key] of Object.keys(OPPONENT_LEVELS).entries()){
             $('#difficulty').value=key;startGame('match');state.sound=false;state.assists=true;
             const near=index%2===0,x=(index%3-1)*.55,y=near?(index%4===0?.72:index%4===1?1.25:1.72):2.65,z=near?-1.35:-4.55;
@@ -3457,12 +3503,12 @@ async function init() {
             ball.pos.set(x,y,z);ball.vel.set(.2,-.3,1);ball.active=true;opponentHit();
             const landing=state.prediction?.landing;
             const pass=opponent.returns===1&&state.lastHitter==='opponent'&&ball.vel.toArray().every(Number.isFinite)&&landing?.z>0&&Number.isFinite(landing.x);
-            results.push({level:key,pass,stroke:opponent.action,landing:landing&&{x:+landing.x.toFixed(2),z:+landing.z.toFixed(2)}});
+            results.push({level:key,pass,stroke:opponent.action,fault:opponent.history.at(-1)?.fault,landing:landing&&{x:+landing.x.toFixed(2),z:+landing.z.toFixed(2)}});
           }
           $('#difficulty').value='normal';startGame('match');state.sound=false;state.phase='rally';state.lastHitter='player';scorePoint('opponent','发球回归');
           for(let i=0;i<600&&state.phase!=='rally';i++)fixedUpdate(1/120);
           results.push({name:'opponent-serve-enters-rally',pass:state.phase==='rally'&&state.lastHitter==='opponent'&&ball.vel.z>0&&state.server==='opponent'});
-        }finally{$('#difficulty').value=savedLevel;$('#match-points').value=savedPoints;career=careerBefore;updateCareerUI();}
+        }finally{state.currentOpponentId=savedId;rng=savedSeed;$('#difficulty').value=savedLevel;$('#match-points').value=savedPoints;career=careerBefore;updateCareerUI();}
         $('#test-result').textContent=JSON.stringify({pass:results.every(r=>r.pass),results},null,2);pauseGame();
       });
       const overhead=document.createElement('button');overhead.id='show-overhead';overhead.textContent='实看头顶高球';panel.insertBefore(overhead,$('#test-result'));
@@ -3739,6 +3785,10 @@ async function init() {
       });
     }
     bindOnline();
+    if(params.get('preview')==='footwork'){
+      setStepSpeed(params.get('slow')==='1');
+      showPlayer('run');
+    }
     bootStage='frame';boot({stage:'绘制第一帧',percent:95});animate();renderLoop.start();boot({ready:true});
   } catch (e) {
     console.error(e);boot({error:bootStage==='renderer'?`浏览器未能创建 WebGL 图形环境：${e.message}。可尝试低负载启动，并确认 Chrome / Edge 的图形加速可用。`:`游戏在${bootStage==='assets'?'资源准备':'场景绘制'}时出错：${e.message}。请重试或选择低负载启动。`});

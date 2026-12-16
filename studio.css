@@ -73,3 +73,12 @@ body:has(#showroom:not(.hidden)) :is(#masthead,#vignette,.grain){display:none!im
  #showroom .cosmetic-option{min-height:0}
  #showroom .studio-tools{top:17%}
 }
+
+#step-replay{display:none;position:absolute;top:5.6%;left:calc(50% - var(--rail)*.36);transform:translateX(-50%);align-items:center;gap:12px;padding:5px 5px 5px 16px;border-radius:30px;background:#fffff4ed;color:#174139;font-size:13px;white-space:nowrap;font-weight:700}
+#showroom:has(#pose-run.active) #step-replay{display:flex}
+#showroom #step-speed{border-radius:20px;background:#164139;color:#fff;border:none;padding:8px 12px}
+#showroom #step-speed[aria-pressed=true]{background:#d3fba2;color:#164139}
+@media(max-width:760px){
+ #step-replay{left:50%;top:9.5%;font-size:11px;padding-left:12px}
+ #showroom #step-speed{padding:6px 10px}
+}

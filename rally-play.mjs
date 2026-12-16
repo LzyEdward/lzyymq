@@ -144,19 +144,25 @@ export function recoveryTarget(kind,target) {
 // so a short, soft return can be followed without sprinting past the net.
 export function footSpeed(stats,energy,mode,sprint=0) {
   const fresh=.80+.20*clamp(energy/35,0,1);
-  const base=mode==='recover'?4.5:mode==='chase'?(7.05+1.25*sprint)*stats.defense:6.12+2.18*sprint;
+  const base=mode==='recover'?5.42:mode==='chase'?(7.05+1.25*sprint)*stats.defense:6.12+2.18*sprint;
   return base*stats.speed*fresh;
 }
 
 export function approachVelocity(pos,vel,target,top,dt) {
   const dx=target.x-pos.x,dz=target.z-pos.z,d=Math.hypot(dx,dz);
-  // Begin braking before reaching the stance. Limit the combined change of
-  // velocity, including sideways motion on a sharp change of direction.
-  const desired=Math.min(top,Math.sqrt(Math.max(0,d-.009)*90),d*21);
-  const x=dx*desired/Math.max(.01,d)-vel.x,z=dz*desired/Math.max(.01,d)-vel.z;
-  const braking=vel.x*x+vel.z*z<0;
-  const gain=Math.min(1,(braking?72:48)*dt/Math.max(.001,Math.hypot(x,z)));
-  vel.x+=x*gain;vel.z+=z*gain;
+  // Brake along the incoming direction and push towards the next corner
+  // independently. A diagonal cut must not wait for the old stride to stop.
+  const nx=dx/Math.max(.001,d),nz=dz/Math.max(.001,d);
+  const along=vel.x*nx+vel.z*nz;
+  const offX=vel.x-nx*along,offZ=vel.z-nz*along;
+  const sideSpeed=Math.hypot(offX,offZ);
+  const step=Math.max(0,dt);
+  const desired=Math.min(top,Math.sqrt(Math.max(0,d-.004)*137),d*32);
+  const push=along<0?143:along>desired?100:82;
+  const advance=clamp(desired-along,-push*step,push*step);
+  const brake=Math.min(1,step*128/Math.max(.001,sideSpeed));
+  vel.x+=nx*advance-offX*brake;
+  vel.z+=nz*advance-offZ*brake;
 }
 
 export function dashDirection(move,feet,vel,intercept) {

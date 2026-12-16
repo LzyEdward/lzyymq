@@ -6,7 +6,7 @@ import {netHeightAt,netCollision,advance,solveShot} from '../physics.mjs';
 import {COURT_JUMP,JumpMotion,keyCommand} from '../interaction.mjs';
 import {takeoffVelocity} from '../rally-play.mjs';
 import {reachableContact,swingWindow} from '../controls.mjs';
-import {recoveryTarget,chooseReturn,meetsRacket,playReturn,approachVelocity} from '../rally-play.mjs';
+import {footSpeed,recoveryTarget,chooseReturn,meetsRacket,playReturn,approachVelocity} from '../rally-play.mjs';
 import {OnlineMatch,readMovement,readStroke,courtView} from '../online-match.mjs';
 import {planOpponentStroke,opponentFootwork} from '../opponent-ai.mjs';
 import {opponentLevel} from '../competition.mjs';
@@ -97,6 +97,29 @@ test('assisted recovery covers the straight reply and brakes at the approach sta
     assert.ok(p.z>net.z-.06);
   }
   assert.ok(Math.hypot(p.x-net.x,p.z-net.z)<.025);
+});
+
+test('assisted footwork cuts across the old run and recovers two metres without overrunning',()=>{
+ const dt=1/120,stats={speed:1,defense:1};
+ for(const sign of [-1,1]){
+  const chase=footSpeed(stats,100,'chase'),recover=footSpeed(stats,100,'recover');
+  const p={x:0,z:4},v={x:sign*chase,z:0};
+  const walk=(target,top,n)=>{
+   for(let i=0;i<n;i++){
+    approachVelocity(p,v,target,top,dt);
+    p.x+=dt*v.x;p.z+=dt*v.z;
+   }
+  };
+  walk({x:-2.4*sign,z:4},chase,15);
+  assert.ok(v.x*sign<=-.8*chase);
+  walk({x:p.x,z:2},chase,7);
+  assert.ok(Math.abs(v.x)<1&&v.z< -4);
+  p.x=0;p.z=4;v.x=v.z=0;
+  walk({x:0,z:1.9},recover,50);
+  assert.ok(p.z<1.98&&p.z>=1.9);
+  walk({x:0,z:1.9},recover,10);
+  assert.ok(Math.abs(v.z)<.2&&p.z>=1.9);
+ }
 });
 
 test('LAN dash spends energy once, has a cooldown and respects both mirrored courts',()=>{

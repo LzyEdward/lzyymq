@@ -67,6 +67,19 @@ test('movement accelerates quickly, brakes firmly, and does not depend on frame 
  for(let i=0;i<12;i++)a=moveVelocity(a,0,1/120);assert.ok(a<.21);
  const reverse=moveVelocity(5.25,-5.25,.1);assert.ok(reverse<-4.7);
 });
+test('manual first push, reversal and key release respond within six simulation ticks',()=>{
+ const top=6.12,dt=1/120;
+ for(const sign of [-1,1]){
+  let speed=0;
+  for(let i=0;i<6;i++)speed=moveVelocity(speed,sign*top,dt);
+  assert.ok(sign*speed>top*.9);
+  for(let i=0;i<5;i++)speed=moveVelocity(speed,-sign*top,dt);
+  assert.ok(-sign*speed>top*.8);
+  for(let i=0;i<5;i++)speed=moveVelocity(speed,0,dt);
+  assert.ok(Math.abs(speed)<top*.1);
+ }
+});
+
 test('grounded camera stays quiet at rest and leans subtly with court movement',()=>{
  assert.deepEqual(groundedCameraOffset(),{x:0,y:0,z:0,roll:0});
  const moving=groundedCameraOffset({speed:5.25,lateral:4,forward:-2,phase:.8,intensity:.5});

@@ -121,7 +121,9 @@ export function swingPose({elapsed=0,kind='clear',contact=null,contactTime=.095,
 }
 
 export function moveVelocity(current,desired,dt){
- const reversal=current*desired<0,rate=desired===0?44:reversal?46:31;
+ // Respond to a tap within the first simulation tick. Brake faster than
+ // the initial push so releasing one arrow during a cut sheds the old axis.
+ const reversal=current*desired<0,rate=desired===0?69:reversal?78:49;
  return current+(desired-current)*(1-Math.exp(-rate*Math.max(0,dt)));
 }
 
