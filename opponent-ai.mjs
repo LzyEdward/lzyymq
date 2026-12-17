@@ -1,4 +1,5 @@
 import {advance} from './physics.mjs';
+import {netAttackZone} from './controls.mjs';
 import {matchIntent,characterWeight} from './match-mind.mjs';
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 
@@ -70,24 +71,43 @@ export function opponentStance(point){
  const overhead=clamp((height-1.85)/.65,0,1);
  return {x:clamp(point.x+.13,-3.1,3.1),z:clamp(point.z-.61+overhead*.35,-7.05,-.7)};
 }
-export function defensiveIntercept(origin,velocity,feet,level,pace=1,reaction=level.reaction*.50,energy=100){
+export function defensiveIntercept(origin,velocity,feet,level,pace=1,reaction=level.reaction*.50,energy=100,
+  movement={}) {
  const p={...origin},v={...velocity},dt=1/120;
  const fast=Math.hypot(v.x,v.z)>25 && v.y<0;
- const preferredHeight=fast?1.25+level.anticipation*.30:1.63+level.anticipation*1.05+(level.peak?.17:0);
- const acceleration=opponentAcceleration(level);
- const speed=opponentTopSpeed(level,energy);
+ const preferredHeight=fast?1.12+level.anticipation*.28:1.63+level.anticipation*1.20+
+   (level.tier>=4?.24*(1-level.anticipation):0)+(level.peak?.09:0);
+ // Predict through the split with real incoming momentum. A lateral drive
+ // can pass the nominal intercept before the defender has even turned.
+ const moveLevel={...level,speed:level.speed*(movement.speedFactor||1)};
+ let position={x:feet.x,z:feet.z},speed=movement.velocity||{x:0,z:0};
+ const wait=Math.max(0,Math.floor(reaction/dt));
+ for(let i=0;i<wait;i++){
+  const step=opponentFootwork({position,velocity:speed,target:movement.splitTarget||feet,level:moveLevel,energy,waiting:true},dt);
+  position=step.position;speed=step.velocity;
+ }
  let best=null,bestCost=Infinity;
  for(let i=1;i<=480;i++){
   advance(p,v,dt*pace);
   if(p.y<.34)break;
-  if(i%2||p.z>-.55||p.z<-6.8||v.y>1||p.y>(fast?2.25:preferredHeight+.14))continue;
+  if(i<=wait||i%2||p.z>-.55||p.z<-6.8)continue;
+  const sitter=level.tier>=4&&netAttackZone({x:p.x,y:p.y,z:-p.z});
+  if(!sitter&&(v.y>1||p.y>(fast?2.25:preferredHeight+.14)))continue;
   const stance=opponentStance(p);
-  const distance=Math.hypot(stance.x-feet.x,stance.z-feet.z);
-  const time=i*dt,available=Math.max(0,time-reaction);
-  const accelerating=Math.min(available,speed/acceleration);
-  const travel=.5*acceleration*accelerating**2+(available-accelerating)*speed;
-  const slack=fast?.42+level.anticipation*.25:.42;
-  const cost=Math.max(0,distance-slack-travel)*4+distance*.10+Math.abs(p.y-preferredHeight)*(.28+level.anticipation*.56)+time*.19;
+  let at=position,vel=speed;
+  // Sample the same acceleration and braking laws as live play. Two-tick
+  // steps are enough here; the real contact still uses the swept cork.
+  for(let n=i-wait;n>0;n-=2){
+   const step=opponentFootwork({position:at,velocity:vel,target:stance,level:moveLevel,energy},Math.min(n,2)*dt);
+   at=step.position;vel=step.velocity;
+   if(Math.hypot(vel.x,vel.z)<.01&&Math.hypot(at.x-stance.x,at.z-stance.z)<.04)break;
+  }
+  const time=i*dt,front=p.z-at.z,across=p.x-at.x+.16,low=clamp((1.32-p.y)*.52,0,.46);
+  const height=p.y-1.42+low-(p.y>2.38&&time>.31?.30:0);
+  const extension=Math.hypot(across,front-.16,height);
+  const shortfall=Math.max(0,extension-1.12,-front-.08,Math.hypot(p.x-at.x,front)-level.reach*(p.y<1.5?.61+level.netSkill*.17:1));
+  const distance=Math.hypot(stance.x-at.x,stance.z-at.z);
+  const cost=shortfall*6+distance*.52+Math.abs(p.y-preferredHeight)*(.28+level.anticipation*.56)+time*.19+Math.hypot(vel.x,vel.z)*.022-(sitter?.65*level.anticipation:0);
   if(cost<bestCost){bestCost=cost;best={...p,time};}
  }
  return best;
@@ -109,8 +129,8 @@ export function opponentServeTarget({level,serverSide=-1,random=Math.random}={})
  return {x:clamp(x,-.62,.62),z:clamp(z,3.32,3.72)};
 }
 
-// Opportunity is sampled once per incoming rally by the caller, so a miss is
-// an actual skill outcome rather than a per-frame lottery that always resolves.
+// Probability of imperfect reception after a real string contact. The caller
+// can turn that into a loose block or a weak lift, never a phantom miss.
 export function opponentReceiveMissChance({level,shot='clear',position,distance,reach,energy=100,weaknesses=null,weaknessKey=null,adaptation=0,attackPressure=0,incomingSpeed=0,footSpeed=0,chased=0}){
  const ratio=distance/Math.max(.1,reach);
  const stretch=clamp((ratio-.58)/.48,0,1);
@@ -149,21 +169,24 @@ export function opponentReceiveMissChance({level,shot='clear',position,distance,
 export function opponentStrokeExecution({level,type,target,quality=1,energy=100,pressure=0,height=1.5,random=Math.random}){
  const fatigue=1-clamp(energy/100,0,1);
  const netShot=['drop','slicedrop','net','netcross','lift'].includes(type);
- const faultChance=clamp((1-level.accuracy)*.17+(1-quality)*.08+fatigue*.07+(netShot?(1-level.netSkill)*.045:0),0,.24)*(level.mickeyBoss ? .85 : level.boss ? 0.004 : level.peak ? 0.42 : 1);
+ const faultChance=clamp((1-level.accuracy)*.095+Math.max(0,.76-quality)**2*.26+fatigue*.035+(netShot?(1-level.netSkill)*.022:0),0,.18)*(level.mickeyBoss ? .85 : level.boss ? 0.004 : level.peak ? 0.42 : 1);
  if(random()<faultChance){
   const fault=random()<.55?'net':'out';
   return {target:{...target,x:fault==='out'?Math.sign(target.x||1)*3.35:target.x},fault};
  }
  const imprecision=1-level.accuracy;
- const xError=(random()*2-1)*imprecision*1.35;
- const zError=(random()*2-1)*imprecision*1.25;
- const shortfall=['clear','lift'].includes(type)?imprecision*3.4+clamp(pressure,0,1)*(1-level.accuracy*.6)*1.5:0;
+ const xError=(random()*2-1)*imprecision*.80;
+ const zError=(random()*2-1)*imprecision*.87;
+ const shortfall=['clear','lift'].includes(type)?imprecision*2.48+clamp(pressure,0,1)*(1-level.accuracy*.6)*1.12:0;
  let depth=target.z+zError-shortfall,up;
  if(type==='lift'){
   const low=clamp((1.52-height)/1.15,0,1);
   const late=low*clamp(pressure*1.65+.36*low-.12,0,1);
   const undercut=clamp(late*(1.48-level.netSkill*.61)+imprecision*.17,0,1);
-  depth=Math.max(1.4,depth-undercut*2.15);
+  // At a low contact the shared shot model has already shortened the
+  // lift. Only apply the remaining loss of depth from this late scoop.
+  const remaining=clamp((target.z-2.8)/2.4,0,1);
+  depth=Math.max(1.4,depth-undercut*2.15*remaining);
   up=18-undercut*(10+random()*2.5);
  }
  // A rushed block or brush needs extra clearance. Balanced net returns
@@ -195,7 +218,7 @@ export function planOpponentStroke({level,position,player,playerVelocity={x:0,z:
  const precision=clamp((tier-5)/5,0,1)*level.accuracy;
  const peak=level.peak?clamp(.68+energy*.0032,.68,1):0;
  const boss=level.boss?1:0;
- const edge=2.03+.24*precision+.16*peak;
+ const edge=2.03+.32*precision+.08*peak;
  const openX=anticipatedX>.2?-edge:anticipatedX<-.2?edge:(random()<.5?-1:1)*(edge-.13);
  const straight=clamp(position.x*.9,-2.12,2.12),cross=position.x>.1?-1.98:position.x<-.1?1.98:openX;
  // Lead the player's run instead of aiming at a stale snapshot. This creates
@@ -227,10 +250,17 @@ export function planOpponentStroke({level,position,player,playerVelocity={x:0,z:
   if(!low){
    // A late contact or a stretched approach needs more margin over the tape.
    const margin=clamp((1.48-position.y)/.65,0,1)*.40+clamp(pressure,0,1)*.44;
+   if(tier>=3&&position.y>1.05&&pressure<.48){
+    // Lift over a closing racket with a flatter arc. The straight line
+    // arrives earlier than the diagonal high lift and is easier to control.
+    const line=Math.abs(position.x)>.6?Math.sign(position.x)*edge:openX;
+    const guarded=player.z<3.3||position.z< -1.35;
+    add('lift',line,6.28,(anticipatedZ<3.45?3.1:1.1)+skill,'停顿挑直线',{up:guarded?12.6:position.y>1.25?8.2:10.4});
+   }
    add('net',straight,1.04+(1-skill)*.65+margin,1.25+skill*2.1,'正手放网');
    if(tier>=3){add('netcross',cross,1.25+(1-skill)*.72+margin,1.1+skill*3.5,'勾对角');add('net',straight,.78+(1-skill)*.72+margin,.85+skill*3.0,'搓网');}
    if(position.y>1.2){add('push',openX,5.05+precision*.95,1.0+skill*1.6,'推后场');add('push',bodyX,4.65,.35+skill*1.25,'推追身');}
-   if(position.y>(peak?1.78:1.95)&&tier>=3){add('netkill',openX,peak?2.95:2.0,1.7+level.attack*5+peak*6,'扑球');if(tier>=6)add('netkill',cross,1.2,.35+skill*2.2,'反手封网');}
+   if(position.y>(peak?1.78:1.84)&&tier>=3){add('netkill',openX,peak?2.95:2.0,1.7+level.attack*5+peak*6,'扑球');if(tier>=6)add('netkill',cross,1.2,.35+skill*2.2,'反手封网');}
   if(tier>=7&&position.y>1.70){
    add('drive',openX,anticipatedZ<4.45?6.20:3.65,1.9+precision*3.6+peak*5.5,'抢点快抽');
   }
@@ -268,12 +298,36 @@ export function planOpponentStroke({level,position,player,playerVelocity={x:0,z:
   add('net',openX,1.15+(1-skill)*.65,(covered?3.8:1.1)*skill*(1+peak*.9),'挡杀变线');
   if(position.y>1.03)add('drive',openX,anticipatedZ<3.7?5.3:3.5,(1.0+level.anticipation*3.3)*(1-pressure),'反抽空当');
  }
+ // A return taken below the shoulder in midcourt is a block, lift or
+ // counter-drive. A low, stretched defender cannot manufacture a cut smash.
+ if(!net&&position.y<1.72){
+  if(!candidates.some(c=>c.type==='lift'))add('lift',openX,5.83,3.2+pressure*6,'解围挑高');
+  add('net',straight,1.56+pressure*.61,2.7+pressure*2.6,'借力挡直线');
+  if(position.y>.84&&tier>=4)add('netcross',cross,1.65+pressure*.64,1.4+skill,'卸力挡对角');
+ }
+ if(!net&&position.y>2.46&&tier>=4&&pressure<.36){
+  // A half smash into the straight channel leaves time to follow the block.
+  const lane=Math.abs(straight)>.7?Math.sign(straight):Math.sign(openX);
+  add('smash',lane*1.83,4.65,1.35+level.attack,'直线半杀跟进',{pace:.63});
+  if(anticipatedZ>3.4)add('drop',openX,1.62,1.5+skill,'收力吊空当');
+ }
+ if(net&&position.y>1.57&&position.y<2.18&&tier>=5&&pressure<.42){
+  // Punch past a receiver stepping into the front, rather than lifting
+  // straight to their overhead contact every time.
+  add('drive',openX,5.94,1.9+skill*3.1,'平抽穿越');
+ }
+ if(net&&position.y>=1.57&&position.y<1.95&&tier>=4&&pressure<.46){
+  add('push',openX,6.15,1.5+skill*2.6,'抢早推底角');
+ }
  const last=history.at(-1),same=history.slice(-2);
  for(const candidate of candidates){
+  if(!net&&position.y<1.72&&['clear','drop','slicedrop'].includes(candidate.type)){
+   candidate.weight=0;continue;
+  }
   // A flat full smash must be deep enough for the actual contact height.
   // Preserve angle and vary the pace when the striker is behind the baseline.
   if(precision&&['smash','slicesmash'].includes(candidate.type)){
-   const depth=clamp((-position.z*1.55)/(position.y-1.53)-.48,2.15,5.95);
+   const depth=clamp((-position.z*1.61)/(position.y-1.59)+.14,2.15,6.16);
    candidate.target.z=Math.max(candidate.target.z,depth);
   }
   const distance=Math.hypot(candidate.target.x-anticipatedX,candidate.target.z-anticipatedZ);
@@ -323,6 +377,43 @@ export function planOpponentStroke({level,position,player,playerVelocity={x:0,z:
    if(last?.type==='smash'&&candidate.type==='smash'&&last.action===candidate.action)candidate.weight*=.45;
   }
   if(match.jammed&&attackingStrokes.has(candidate.type))candidate.weight*=.12;
+  if(net&&position.y<1.53&&candidate.type==='push'){
+   // From below the tape this line would sit up for an immediate kill.
+   // Take more height on the lift instead of feeding an easy put-away.
+   candidate.weight=0;continue;
+  }
+  if(net&&position.y>1.54&&position.y<1.93&&candidate.type==='push'&&anticipatedZ<3.45)candidate.weight*=1+skill*1.8;
+  if(net&&position.y<1.28&&candidate.type==='lift')candidate.weight*=1.65;
+  if(net&&position.y>1.67&&pressure<.4&&candidate.type==='drive')candidate.weight*=2.4;
+  if(net&&position.y>1.8&&pressure<.4&&candidate.type==='drive'&&anticipatedZ>3.3){
+   // A flat counter to the short side beats the waiting receiver's
+   // interception point sooner than a drive all the way to the baseline.
+   candidate.target.z=clamp(anticipatedZ+.5,3.5,5.12);
+  }
+  if(net&&position.y>1.54&&position.y<2.32&&candidate.type==='lift')candidate.weight*=.36;
+  if(net&&position.y>=1.74&&pressure<.38&&['net','netcross'].includes(candidate.type))candidate.weight*=.35;
+  if(net&&position.y>1.68&&candidate.type==='push'&&pressure<.36)candidate.weight*=1.8;
+  if(net&&candidate.type==='netcross'){
+   // Don't try to turn a hard, late block across the court with no angle.
+   const tight=position.y<1.3||pressure>.27||incomingAttack;
+   if(tight)candidate.weight*=.20;
+  }
+  if(net&&position.y>1.45&&pressure<.28&&candidate.type==='lift'&&candidate.up<10)candidate.weight*=1.4;
+  if(net&&position.y<1.53&&candidate.type==='lift'&&anticipatedZ<3.25)candidate.weight*=1.65;
+  if(candidate.type==='netkill'){
+   // Keep the attack steep while leaving space over the net tape.
+   const minimum=-position.z*1.63/Math.max(.10,position.y-1.63);
+   if(minimum>6.25){candidate.weight=0;continue;}
+   candidate.target.z=clamp(Math.max(candidate.target.z,minimum+.28),1.55,6.37);
+   if(pressure<.42)candidate.weight*=1.7;
+  }
+  if(incomingAttack&&['net','netcross'].includes(candidate.type)&&position.y<1.55)candidate.weight*=1.8;
+  if(!net&&position.y>2.35&&candidate.type==='smash'&&position.z<-4.8)candidate.weight*=.50;
+  if(!net&&position.y>2.35&&candidate.type==='smash'&&Math.abs(player.x-candidate.target.x)<.75)candidate.weight*=.42;
+  // Step into a weak midcourt reply, but reset with depth from the back.
+  if(!net&&position.y>2.25&&position.z> -4.3&&pressure<.32&&attacking)candidate.weight*=1.55;
+  if(!net&&position.z< -4.7&&position.y>2.1&&candidate.type==='clear')candidate.weight*=1+2.4*skill;
+  if(!net&&position.y<1.45&&candidate.type==='drive')candidate.weight*=.16;
   if(pressure>.38+peak*.12+boss*.17){
    if(attackingStrokes.has(candidate.type))candidate.weight*=.12;
    if(['lift','clear'].includes(candidate.type))candidate.weight*=1+pressure*3.2;
@@ -330,7 +421,7 @@ export function planOpponentStroke({level,position,player,playerVelocity={x:0,z:
   }
  }
  const total=candidates.reduce((sum,c)=>sum+c.weight,0);let pick=clamp(random(),0,.999999)*total;
- let selected=candidates.at(-1);for(const c of candidates){pick-=c.weight;if(pick<=0){selected=c;break;}}
+ let selected=candidates.at(-1);for(const c of candidates){if(!c.weight)continue;pick-=c.weight;if(pick<=0){selected=c;break;}}
  const action=pressure>.38&&['lift','clear'].includes(selected.type)?`被动${selected.type==='lift'?'挑球':'过渡高球'}`:selected.action;
  return {...selected,action,character:intent.character,intent:intent.phase,target:{...selected.target},backhand:position.x<-.25,spin:selected.action==='搓网'?skill:0};
 }
@@ -357,18 +448,28 @@ export function recoveryBase({lastContact,lastTarget,level,pattern}){
  const netShot=lastTarget&&lastTarget.z<2.3,fromNet=lastContact&&lastContact.z>-2.7;
  const readiness=clamp((level.tier-5)/5,0,1)*level.anticipation;
  const depth=pattern==='attack'?-.55*readiness:0;
- const forward=netShot ? readiness*(fromNet?.34:.90)+(level.peak?.32:0) : 0;
- return {x:clamp((lastTarget?.x||0)*.17*level.anticipation,-.65,.65),z:(netShot&&fromNet?-3.2+level.anticipation*.65:netShot?-3.65:-3.9-level.attack*.15)+depth+forward};
+ const forward=netShot ? readiness*(fromNet?.02:.56) : 0;
+ return {x:clamp((lastTarget?.x||0)*.17*level.anticipation,-.65,.65),z:(netShot&&fromNet?-3.28+level.anticipation*.38:netShot?-3.65:-3.9-level.attack*.15)+depth+forward};
+}
+
+// Cover the faster straight smash after lifting. Keep the other lane
+// open to a cut or a hold, particularly after a short lift.
+export function coverStraightAttack(base,target,level){
+ const skill=level.anticipation;
+ const depth=clamp((target.z-3.1)/3,0,1);
+ const lane=clamp(target.x*.22,-.48,.48);
+ return {x:base.x+(lane-base.x)*skill,z:base.z+(-3.02-depth*.68-base.z)*skill};
 }
 
 function opponentTopSpeed(level, energy){
  const highTier=clamp((level.tier-5)/5,0,1);
- const cap=level.boss?Infinity:level.peak?7.65:6.35+.85*highTier;
+ const cap=level.boss?Infinity:level.peak?8.35:6.45+1.40*highTier;
  return Math.min(cap,level.speed*(1.18+.14*highTier))*(.68+.32*clamp(energy/100,0,1));
 }
 
 function opponentAcceleration(level){
- return Math.min(level.boss?Infinity:level.peak?39:33,level.acceleration*(1.12+.33*clamp((level.tier-5)/5,0,1)));
+ const skill=clamp((level.tier-2)/8,0,1);
+ return level.boss?level.acceleration*1.45:Math.min(level.peak?89:76,level.acceleration*(1.22+1.21*skill));
 }
 
 export function opponentFootwork({position,velocity,target,level,energy=100,waiting=false},dt){
@@ -376,8 +477,9 @@ export function opponentFootwork({position,velocity,target,level,energy=100,wait
  // A visible split-step anticipation replaces the old statue-like reaction
  // pause. Level still controls how soon the opponent commits and how fast.
  const reversing=velocity.x*dx+velocity.z*dz<0;
- const braking=reversing?.62+.24*level.anticipation:1;
- const acceleration=waiting?level.acceleration*.35:opponentAcceleration(level)*braking;
+ const braking=reversing?.68+.50*level.anticipation:1;
+ const settling=waiting&&Math.hypot(velocity.x,velocity.z)>1;
+ const acceleration=waiting&&!settling?level.acceleration*.35:opponentAcceleration(level)*braking;
  const top=waiting?Math.min(.8,level.speed*.16):opponentTopSpeed(level,energy);
  const desired=Math.min(top,Math.sqrt(Math.max(0,distance-.035)*acceleration*1.65));
  const wanted={x:distance>.035?dx/distance*desired:0,z:distance>.035?dz/distance*desired:0};

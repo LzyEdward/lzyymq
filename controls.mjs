@@ -165,7 +165,10 @@ export function swingWindow({position,velocity,player,playerVelocity={x:0,z:0},k
  if(!reachableContact(anticipated,futurePlayer,jump))return null;
  const desiredHeight=({clear:2.48,drive:1.9,drop:2.55,slicedrop:2.65,smash:2.98,slicesmash:2.98,lift:1.25,net:1.5,netcross:1.5,push:1.82})[kind]??2.1;
  if(age>.22){
-  if(anticipated.y>desiredHeight+jump&&v.y<2)return null;
+  // A fast flat exchange can pass the shoulder before it falls to the
+  // ideal height. Take the last comfortable contact while still in front.
+  const passing=v.z>3&&futurePlayer.z-anticipated.z<.46;
+  if(anticipated.y>desiredHeight+jump&&v.y<2&&!passing)return null;
  const shortBall=anticipated.z<2.6||kind==='drop'||kind==='lift';
  const stretchLimit=shortBall?2.35:1.9;
  if(assisted&&Math.hypot(anticipated.x-futurePlayer.x,anticipated.z-futurePlayer.z)>stretchLimit&&anticipated.y>1.2)return null;

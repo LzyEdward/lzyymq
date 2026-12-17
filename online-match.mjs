@@ -1,6 +1,6 @@
 import {advance, clamp, netCollision, COURT, CORK_RADIUS, LINE_HALF_WIDTH, groundCrossing, landingCall, solveShot} from './physics.mjs';
 import {matchFinished, singlesServiceLane} from './competition.mjs';
-import {receivePlan,chooseReturn,naturalReturn,meetsRacket,playReturn,recoveryTarget,footSpeed,approachVelocity,dashDirection,takeoffVelocity,contactTicks} from './rally-play.mjs';
+import {splitDelay,receivePlan,chooseReturn,naturalReturn,meetsRacket,playReturn,recoveryTarget,footSpeed,approachVelocity,dashDirection,takeoffVelocity,contactTicks} from './rally-play.mjs';
 import {pursuitSprint, receivingTarget, strokeTiming, swingWindow} from './controls.mjs';
 import {Dash, SHOT_DEPTHS} from './gameplay.mjs';
 import {moveVelocity} from './motion.mjs';
@@ -74,8 +74,8 @@ export class OnlineMatch {
       player.pos = {x: lane * (seat === this.server ? .72 : 1.12), y: 0, z: seat === this.server ? 3.3 : 3.8};
       player.vel = still();
       player.jumpMotion.reset();
-      player.dash.reset();player.ownership.reset();player.lastMove=-100;player.intercept=null;
-      player.jump = player.swing = 0;player.contactTime=0;player.timed=player.punch=false;
+      player.dash.reset();player.dashSpeed=0;player.readUntil=0;player.ownership.reset();player.lastMove=-100;player.intercept=null;
+      player.jump = player.swing = 0;player.quality=null;player.contactTime=0;player.timed=player.punch=false;
       player.contact = player.pending = player.swinging = player.assistTarget = null;
       player.lastKind = player.lastTarget = null;
     }
@@ -146,6 +146,7 @@ export class OnlineMatch {
     player.lastKind = kind;
     player.lastTarget = courtView(target, seat);
     const velocity = options.velocity||solveShot(this.ball.pos, target, kind, options);
+    player.quality=options.quality??null;
     player.timed=options.timed===true;
     player.punch=options.punch===true;
     const defender=this.players[1-seat];
@@ -159,6 +160,7 @@ export class OnlineMatch {
     this.hitter = seat;
     this.rally++;
     this.stroke++;
+    defender.readUntil=this.tick+Math.ceil(splitDelay(kind,Math.hypot(velocity.x,velocity.z),defender.move.stats.defense)/MATCH_STEP);
     this.planReceive(1-seat,'auto');
   }
 
@@ -174,7 +176,7 @@ export class OnlineMatch {
     const input = player.move, assisted = input.assist;
     const speed = Math.hypot(player.vel.x, player.vel.z);
     const kind=chooseReturn({position,velocity,player:player.pos,playerVelocity:player.vel,speed,jump:player.jump,stamina:player.energy,
-      assisted,kind:pending.kind,rally:this.rally,aim:pending.target});
+      assisted,kind:pending.kind,rally:this.rally,aim:pending.target,opponent:courtView(this.players[1-seat].pos,1)});
     const ticks=contactTicks(kind,this.rally===1);
     const delay=ticks*MATCH_STEP;
     const age = (this.tick - pending.created) * MATCH_STEP;
@@ -204,8 +206,8 @@ export class OnlineMatch {
       player.swing=0;
       return;
     }
-    const {shot,velocity:launch,cost}=playReturn({position,player:player.pos,kind:swing.kind,target:swing.target,
-      speed:Math.hypot(player.vel.x,player.vel.z),jump:player.jump,stamina:player.energy,stats:input.stats,
+    const {shot,velocity:launch,cost}=playReturn({position,player:player.pos,kind:swing.kind,target:swing.target,incomingSpeed:Math.hypot(velocity.x,velocity.z),
+      speed:player.dashSpeed||Math.hypot(player.vel.x,player.vel.z),jump:player.jump,stamina:player.energy,stats:input.stats,
       racketStyle:input.racketStyle,assisted:input.assist,lead:(this.tick+1-swing.created)*MATCH_STEP});
     player.energy=Math.max(0,player.energy-cost);
     this.hit(seat,swing.kind,courtView(shot.target,seat),{velocity:courtView(launch,seat),timed:shot.timed,punch:shot.punch,quality:shot.quality});
@@ -224,7 +226,7 @@ export class OnlineMatch {
     }else if(player.dash.remaining>0) {
       player.vel=still();
     }else if(!manual&&!owned&&input.assist&&this.phase==='rally'&&player.jump===0&&this.tick-player.lastMove>3) {
-      const target=incoming?player.assistTarget:recoveryTarget(player.lastKind,player.lastTarget);
+      const target=incoming?(this.tick<player.readUntil?player.pos:player.assistTarget):recoveryTarget(player.lastKind,player.lastTarget);
       const top=footSpeed(input.stats,player.energy,incoming?'chase':'recover',Number(input.sprintAssist));
       approachVelocity(player.pos,player.vel,target,top,MATCH_STEP);
     }else{
@@ -234,6 +236,7 @@ export class OnlineMatch {
       if(manual)player.lastMove=this.tick;
     }
     const speed=Math.hypot(player.vel.x,player.vel.z),dash=player.dash.step(MATCH_STEP,x,z);
+    player.dashSpeed=Math.hypot(dash.x,dash.z)/MATCH_STEP;
     player.pos.x=clamp(player.pos.x+player.vel.x*MATCH_STEP+dash.x,-3.4,3.4);
     player.pos.z=clamp(player.pos.z+player.vel.z*MATCH_STEP+dash.z,.65,7.35);
     const jump = player.jumpMotion.step(MATCH_STEP, player.energy);
@@ -302,8 +305,8 @@ export class OnlineMatch {
       score: this.score, server: this.server, phase: this.phase, hitter: this.hitter, rally: this.rally,
       stroke: this.stroke, launchSpeed:this.launchSpeed, tick: this.tick, remaining: this.remaining, ball: this.ball, result: this.result,
       service: this.phase === 'serve' ? {lane: this.serviceLane(), ready: this.serviceReady()} : null,
-      players: this.players.map(({pos, vel, jump, energy, swing, kind, contact,contactTime,pending,swinging,intercept,timed,punch,ownership,dash}) =>
-        ({pos, vel, jump, energy, swing, kind, contact,contactTime,queued:Boolean(pending||swinging),intercept,timed,punch,
+      players: this.players.map(({pos, vel, jump, energy, swing, kind, contact,contactTime,pending,swinging,intercept,timed,punch,quality,ownership,dash}) =>
+        ({pos, vel, jump, energy, swing, kind, contact,contactTime,queued:Boolean(pending||swinging),intercept,timed,punch,quality,
           manual:ownership.manual,dash:dash.remaining>0?{x:dash.x,z:dash.z}:null})),
     };
   }

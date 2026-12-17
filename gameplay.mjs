@@ -17,21 +17,40 @@ export function movementVector({ left = false, right = false, forward = false, b
   return { x, z, magnitude, active: length > .1 };
 }
 
-const SWEET_HEIGHT = Object.freeze({ clear: 1.82, drive: 1.55, drop: 2.02, smash: 2.48, lift: .94, serve: 1.25, net: 1.18, netcross: 1.18, push: 1.72, netkill: 2.18 });
+// Each stroke has a useful height band. Moving fast into a stretched
+// reach costs much more control than a small adjustment under the shuttle.
+const HEIGHT_BANDS = {
+ clear:[1.82,2.94],drive:[1.36,1.97],drop:[2.14,2.98],smash:[2.80,3.08],
+ lift:[.96,1.46],serve:[1.05,1.25],net:[1.22,1.55],netcross:[1.29,1.62],
+ push:[1.76,2.14],netkill:[2.03,2.52]
+};
+function contactRating(q){return q>=.92?'perfect':q>=.73?'clean':q>=.55?'neutral':'scramble';}
 
-export function gradeContact({ position, player, kind = 'clear', assisted = true,side=1,speed=0,jump=0,stamina=100 }) {
-  const smash=kind==='smash'||kind==='slicesmash',sweetHeight=smash?2.95+jump*.35:SWEET_HEIGHT[kind==='slicedrop'?'drop':kind]??1.75;
-  const lateral=Math.abs(position.x-player.x),front=(player.z-position.z)*side;
-  const distance=Math.hypot(lateral,front),reach=assisted?2.2:1.85;
-  const heightFit=smash?clamp((position.y-1.65)/1.15,0,1):clamp(1-Math.abs(position.y-sweetHeight)/1.5,0,1);
-  const spacingFit=clamp(1-Math.max(0,distance-1.05)/(reach-1.05),0,1);
-  const frontFit=clamp(1-Math.max(0,.18-front)/.85,0,1);
-  const balance=clamp(1-Math.max(0,speed-2.4)/(smash?6.3:10),.3,1),energy=.78+.22*clamp(stamina/35,0,1);
-  const quality=clamp((heightFit*.32+spacingFit*.26+frontFit*.28+balance*.14)*energy,0,1);
-  const heavy=smash&&quality>=.86&&position.y>=2.55&&front>=.15&&lateral<=.9&&stamina>=20&&balance>=.82;
-  const rating=quality>=.9?'perfect':quality>=.73?'clean':'scramble';
-  const reason=smash&&position.y<2.25?'击球点太低':front<-.08?'球落在身后':lateral>1.25||distance>1.85?'距离太远':balance<.75?'移动中失衡':stamina<20?'体能不足':heavy?'高点击球 · 重杀机会':'站位扎实';
-  return {quality,rating,heavy,reason,front,lateral,balance,heightFit};
+export function gradeContact({position,player,kind='clear',side=1,speed=0,jump=0,stamina=100,incomingSpeed=0}) {
+ const stroke=kind==='slicesmash'?'smash':kind==='slicedrop'?'drop':kind;
+ const [lo,hi]=HEIGHT_BANDS[stroke]||HEIGHT_BANDS.clear;
+ const smash=stroke==='smash',overhead=smash||stroke==='clear'||stroke==='drop';
+ const touch=stroke==='net'||stroke==='netcross'||stroke==='drop';
+ const lateral=Math.abs(position.x-player.x),front=(player.z-position.z)*side;
+ const distance=Math.hypot(lateral,front),y=position.y-jump*(overhead?.53:1);
+ const heightFit=1-clamp((Math.max(lo-y,0)+Math.max(y-hi,0)*.72)/(smash?1.13:1.25),0,1);
+ const stretch=clamp((distance-.78)/.68,0,1);
+ const wide=clamp((lateral-.54)/.77,0,1);
+ const behind=clamp((.14-front)/.58,0,1);
+ const running=clamp((speed-1.5)/5.8,0,1);
+ const fatigue=clamp((68-stamina)/58,0,1);
+ const pace=clamp((incomingSpeed-7.5)/17,0,1);
+ const jam=pace*clamp((.41-lateral)/.41,0,1)*clamp((2.1-y)/.6,0,1);
+ const balance=1-running*(.49+.21*stretch);
+ const load=(1-heightFit)*(smash?.39:.35)+stretch*.21+wide*.13+behind*.30+
+   (1-balance)*(touch?.52:.43)+fatigue*.18+pace*(stroke==='lift'?.09:.16)+jam*.09;
+ const quality=clamp(1-load,.12,1);
+ const heavy=smash&&quality>=.86&&position.y>=2.55&&front>=.15&&lateral<=.9&&stamina>=20&&balance>=.82;
+ const rating=contactRating(quality);
+ const reason=smash&&position.y<2.25?'击球点太低':front<-.08?'球落在身后':
+   stretch>.64||wide>.72?'距离太远':balance<.75?'移动中失衡':jam>.34?'追身来球 · 压缩挥拍':
+   fatigue>.65?'体能不足':y<lo-.25?'低点过渡':y>hi+.36?'触球偏高':pace>.4?'借力挡回':heavy?'高点击球 · 重杀机会':'站位扎实';
+ return {quality,rating,heavy,reason,front,lateral,balance,heightFit};
 }
 
 /** Choose a playable stroke for the one-button, mouse-only return. */
@@ -52,22 +71,43 @@ export function smartStroke({position,player,assisted=true,speed=0,jump=0,stamin
  return 'clear';
 }
 
-export function strokeOutcome({position,player,kind='clear',target,side=1,speed=0,jump=0,stamina=100,assisted=true,qualityBonus=0,attackBonus=0}){
- const grade=gradeContact({position,player,kind,side,speed,jump,stamina,assisted});
- const effectiveQuality=clamp(grade.quality+qualityBonus,0,1),effectiveRating=effectiveQuality>=.9?'perfect':effectiveQuality>=.73?'clean':'scramble';
+export function strokeOutcome({position,player,kind='clear',target,side=1,speed=0,jump=0,stamina=100,
+ assisted=true,qualityBonus=0,attackBonus=0,incomingSpeed=0,pressure=0}){
+ const grade=gradeContact({position,player,kind,side,speed,jump,stamina,assisted,incomingSpeed});
+ const smash=['smash','slicesmash'].includes(kind),kill=kind==='netkill';
+ const touch=['net','netcross','drop','slicedrop'].includes(kind);
+ const cut=['slicesmash','slicedrop','netcross'].includes(kind);
+ const width=Math.abs(target.x-position.x);
+ const angle=clamp((width-1.35)/2.6,0,1);
+ const difficulty=(cut?.07:.035)*angle*(.3+1.7*(1-grade.quality));
+ const quality=clamp(grade.quality+qualityBonus-pressure*.21-difficulty,.12,1);
+ const heavy=grade.heavy&&quality>=.84;
+ const rating=contactRating(quality);
  let fault=null;
- const smash=['smash','slicesmash'].includes(kind);
- if((smash&&(position.y<1.95||grade.front<-.25))||(kind==='netkill'&&(position.y<1.4||grade.front<-.35)))fault='net';
- else if((['smash','slicesmash','netkill'].includes(kind)&&grade.lateral>(smash?1.72:1.9))||(effectiveQuality<.60&&(grade.lateral>1.55||grade.front<-.15)))fault='out';
- const drift=(1-effectiveQuality)**2;
+ if((smash&&(position.y<1.95||grade.front<-.25))||(kill&&(position.y<1.4||grade.front<-.35)))fault='net';
+ else if(((smash||kill)&&grade.lateral>(smash?1.72:1.9))||(quality<.60&&(grade.lateral>1.55||grade.front<-.15)))fault='out';
+ // A first reaction at full stretch can leave too little racket behind
+ // the cork. Compact blocks and lifts still have a much safer margin.
+ else if(touch&&quality<.25&&grade.lateral>.86&&grade.balance<.52&&incomingSpeed>13&&position.y<1.05)fault='net';
+ else if(!kill&&quality<.34&&((cut&&position.y<1.08&&angle>.39)||
+   (kind==='drop'&&position.y<.74&&grade.balance<.50&&angle>.4)||
+   (kind==='push'&&position.y<1.04&&grade.front<.12)))fault='net';
+ // When control is lost the shuttle sits up, travels short of the baseline
+ // or floats past the tape. Keep a clean contact on the requested line.
+ const loss=clamp((.93-quality)/.60,0,1);
+ const drift=loss**1.32;
  const intended={...target};
  if(fault==='out')intended.x=(position.x-player.x>=0?1:-1)*(2.92+drift*.6);
- else {intended.x+=Math.sign(position.x-player.x||1)*drift*.45;intended.z+=side*drift*.65;}
- // A badly positioned smash remains a smash: it can hit the tape or fly out.
- // The caller simulates the entire faulty trajectory and scores on collision.
- const speedMps=smash?(grade.heavy?65+grade.quality*12:26+grade.quality*18)*(kind==='slicesmash'?.73:1):kind==='netkill'?28+grade.quality*15:null;
- const attackPressure=smash?clamp((effectiveQuality-.55)*.95+(grade.heavy?.16:0)+clamp(attackBonus,0,.35)*.55,0,1):kind==='netkill'?clamp((effectiveQuality-.55)*.9,0,.35):0;
- return {...grade,quality:effectiveQuality,rating:effectiveRating,target:intended,fault,speedMps,attackPressure};
+ else {
+   if(!kill)intended.x*=1-drift*(.23+.15*angle);
+   if(touch)intended.z-=side*drift*(.94+angle*.34);
+   else if(!kill&&!smash)intended.z+=side*drift*clamp(Math.abs(target.z)-2.85,0,kind==='lift'?2.05:1.72);
+   else if(smash)intended.z+=side*drift*.56;
+ }
+ const speedMps=smash?(heavy?60+quality*17:18+quality*25)*(kind==='slicesmash'?.73:1):kill?18+quality*24:null;
+ const attackPressure=smash?clamp((quality-.55)*1.2+(heavy?.18:0)+clamp(attackBonus,0,.35)*.55,0,1):kill?clamp((quality-.55)*.9,0,.35):0;
+ const reason=!heavy&&grade.heavy?'调整中 · 控制下压':grade.reason==='站位扎实'&&quality<.73?'被动过渡':grade.reason;
+ return {...grade,quality,rating,reason,heavy,target:intended,fault,speedMps,attackPressure,loss};
 }
 
 export function targetDistance(landing, target) {

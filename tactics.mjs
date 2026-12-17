@@ -2,7 +2,7 @@ const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const shortShots=new Set(['drop','slicedrop','net','netcross']);
 const attacks=new Set(['smash','slicesmash','netkill']);
-export const TACTICAL_LABELS=Object.freeze({pullDrop:'拉后吊前',netPush:'放网推后',change:'左右调动',body:'追身压制',backhand:'压反手',fatigue:'消耗体能',shortAttack:'逼出短球后抢攻',backhandChange:'连续压反手后变线',jamBlock:'追身后封网',flick:'搓网后推底角',cutBack:'拉开后劈吊',counter:'接杀勾对角',reverse:'打回头球',pinNet:'贴网压低回球'});
+export const TACTICAL_LABELS=Object.freeze({pullDrop:'拉后吊前',netPush:'放网推后',change:'左右调动',body:'追身压制',backhand:'压反手',fatigue:'消耗体能',shortAttack:'逼出短球后抢攻',backhandChange:'连续压反手后变线',jamBlock:'追身后封网',flick:'搓网后推底角',cutBack:'拉开后劈吊',counter:'接杀勾对角',reverse:'打回头球',pinNet:'贴网压低回球',followKill:'杀上网封前场',intercept:'平抽压制后截击',holdDeep:'挡直线再推后场',counterDrive:'接杀反抽空当',splitCorner:'压底线后吊直线',tightLift:'搓网逼短再突击',crossLift:'勾对角后抢半场',secondAttack:'连续下压封空当',dropLift:'吊前场逼挑再抢攻',flatLift:'平抽压低后抢攻'});
 
 // Read the flight relative to the defender. A drive only jams the body
 // if the line passes through the hip on the way to the deep target.
@@ -22,9 +22,30 @@ export function readOpening({type,contact,target,defender,velocity={x:0,z:0},qua
 export function rallyConstruction(rally){
  const last=rally.at(-1),reply=rally.at(-2),setup=rally.at(-3);
  if(last?.hitter!=='player'||last.fault||setup?.hitter!=='player'||setup.fault||reply?.hitter!=='opponent'||reply.fault)return null;
+ if(last.quality>=.56&&last.target&&setup.target){
+  const atTape=last.position?.z<2.13&&last.position?.y>=1.76;
+  if(['smash','slicesmash'].includes(setup.type)&&shortShots.has(reply.type)&&last.type==='netkill'&&atTape)return 'followKill';
+  if(['drive','push'].includes(setup.type)&&last.type==='netkill'&&atTape&&reply.position?.y<1.65)return 'intercept';
+  if(setup.type==='net'&&setup.position?.z>2.05&&Math.abs(setup.position.x-setup.target.x)<.7&&
+    reply.position?.z> -2.2&&last.type==='push'&&last.target.z< -4.9)return 'holdDeep';
+  if(attacks.has(reply.type)&&last.type==='drive'&&last.position?.y<1.82&&Math.abs(last.target.x-reply.position?.x)>1.6)return 'counterDrive';
+  if(['clear','push'].includes(setup.type)&&setup.target.z< -5.2&&last.type==='drop'&&last.target.z> -2&&
+   reply.position?.z< -4.15&&Math.abs(last.target.x-last.position?.x)<.9)return 'splitCorner';
+ }
  const shortReply=['clear','lift','push','drive'].includes(reply.type)&&reply.target?.z>0&&reply.target.z<4.45;
  const pressed=(reply.pressureStrength??0)>.3;
- if(shortReply&&pressed&&attacks.has(last.type)&&last.quality>=.73&&last.position?.y>=1.9)return 'shortAttack';
+ if(shortReply&&pressed&&attacks.has(last.type)&&last.quality>=.73&&last.position?.y>=1.9){
+  // Identify the shot that forced a weak lift, even when the same kind
+  // of overhead finished the point. Keep the actual winner as the method.
+  if(reply.type==='lift'&&reply.position?.y<1.48&&setup.quality>=.55){
+   if(setup.type==='net'&&setup.target?.z> -1.45&&reply.position.z> -2.2)return 'tightLift';
+   if(setup.type==='netcross'&&setup.position?.x*setup.target?.x<-.75)return 'crossLift';
+   if(['drop','slicedrop'].includes(setup.type)&&reply.position.z> -2.45)return 'dropLift';
+   if(['drive','push'].includes(setup.type)&&setup.target?.z< -4)return 'flatLift';
+   if(attacks.has(setup.type)&&Math.abs(last.target?.x-reply.position.x)>1.5)return 'secondAttack';
+  }
+  return 'shortAttack';
+ }
  const mine=rally.filter(s=>s.hitter==='player'&&!s.fault).slice(-3);
  if(last.quality>=.7&&last.target&&setup.target){
   const front=last.target.z> -2.05,wide=Math.abs(last.target.x)>1.6;
@@ -50,6 +71,10 @@ export function pointAdvice({playerWon,lastHitter,last,reply,playerPosition,reas
   if(reply.target.z>4.7&&playerPosition.z<2.8)return {cause:'上网后身后被推空',tip:'放网后准备后退，别持续冲向球网。'};
   if(gap>2.3)return {cause:'回位留下空当',tip:'出球后向中间回动，预留反向启动空间。'};
  }
+ if(last&&lastHitter==='opponent'&&reply?.type==='netkill'&&(last.quality??1)<.65)
+  return {cause:'回球冒高被扑',tip:'低点用 U 挑高脱困，站稳后再用 5 贴网。'};
+ if(last&&lastHitter==='opponent'&&attacks.has(reply?.type)&&['clear','lift','push'].includes(last.type)&&last.target?.z> -4.5)
+  return {cause:'后场球不到位',tip:'被动时先打直线挑高。等击球点回到身前，再推对角。'};
  if((last?.quality??1)<.65)return {cause:'上一拍勉强回球，主动权丢失',tip:'被动时先打高、打深，争取回位时间。'};
  return {cause:reply?.action?`对手${reply.action}得分`:'这一拍未能接回',tip:'稍早准备击球；来球时按一次左键即可准备回球。'};
 }
@@ -104,7 +129,15 @@ export class OpponentMemory {
   // An early split in the wrong direction costs a braking step. Repeated
   // placements are read earlier. This changes travel time, never the score.
   const disguise=opening==='reverse'?.088:type==='slicedrop'?.065:opening==='pinNet'?.04:0;
-  return {...this.pressure,delay:strength*susceptibility*.18+(fault?0:disguise*q*(1-this.confidence)*(.55+susceptibility*.45)),speedFactor:1-strength*susceptibility*.11,qualityPenalty:strength*susceptibility*.24};
+  // Delay the first step only when a change of pace contradicts the last
+  // shot or the defender's movement. Repeats lose this advantage.
+  const wrongFoot=opening==='reverse'||key==='pullDrop'||key==='netPush'||
+    (type==='netcross'&&Math.abs(position.x-target.x)>2.5)||
+    (opening==='pinNet'&&prev?.target.z< -4.5);
+  const touch=shortShots.has(type);
+  const wrongStep=!fault&&wrongFoot?clamp((q-.57)/.31,0,1)*(1-this.confidence)*
+    (touch?.155:.078)*clamp((gap-1.6)/2.3,0,1):0;
+  return {...this.pressure,wrongStep,delay:strength*susceptibility*.18+(fault?0:disguise*q*(1-this.confidence)*(.55+susceptibility*.45)),speedFactor:1-strength*susceptibility*.11,qualityPenalty:strength*susceptibility*.24};
  }
  pattern(){
   const recent=this.shots.slice(-4);

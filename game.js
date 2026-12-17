@@ -1,4 +1,4 @@
-import {receivePlan, chooseReturn, naturalReturn, meetsRacket, playReturn, recoveryTarget, footSpeed, approachVelocity, dashDirection, takeoffVelocity, contactTicks} from './rally-play.mjs';
+import {splitDelay, receivePlan, chooseReturn, naturalReturn, meetsRacket, playReturn, recoveryTarget, footSpeed, approachVelocity, dashDirection, takeoffVelocity, contactTicks} from './rally-play.mjs';
 import {courtCamera, courtLift, courtCursor, dressCentreCourt, floorShadows} from './centre-court.mjs';
 import {crowdReaction,createStandAudio} from './stand-audio.mjs';
 import {createStudio,posePreview} from './studio.mjs';
@@ -20,7 +20,7 @@ import { createAthlete } from './athlete.mjs';
 import {cameraMode,toggleCameraMode,orbitLook,thirdPersonPose,thirdPersonLift,thirdPersonFov,shuttleScreenCue,THIRD_PERSON_PITCH,avatarObstruction,avatarSwingTime} from './camera-mode.mjs';
 import { movementVector, gradeContact, strokeOutcome, shotTarget, SHOT_DEPTHS, Dash, targetDistance, DRILL_TARGETS, practiceFeed } from './gameplay.mjs';
 import { OPPONENT_LEVELS, LEVEL_DESCRIPTIONS, LEVEL_REFERENCES, opponentLevel, placementSpread, singlesServiceSide, matchFinished, rankName, freshCareer, parseCareer, settleMatch, worldStandings } from './competition.mjs';
-import {peakLinDan,peakLinZhiyuan,peakMickey,opponentFacingPlayer,planOpponentStroke,recoveryBase,opponentFootwork,opponentReceiveMissChance,opponentStrokeExecution,opponentServePlan,opponentDriveSpeed,opponentContactWindow,opponentStance,defensiveIntercept,opponentReceiveBase,opponentWeaknessProfile,opponentWeaknessKey} from './opponent-ai.mjs';
+import {coverStraightAttack,peakLinDan,peakLinZhiyuan,peakMickey,opponentFacingPlayer,planOpponentStroke,recoveryBase,opponentFootwork,opponentReceiveMissChance,opponentStrokeExecution,opponentServePlan,opponentDriveSpeed,opponentContactWindow,opponentStance,defensiveIntercept,opponentReceiveBase,opponentWeaknessProfile,opponentWeaknessKey} from './opponent-ai.mjs';
 import { trackAngles, stepTracking, highBallOffset, stepHighBallOffset, manualLookTakeover, overheadPreparation } from './tracking.mjs';
 import { loadSurfaceMaps, createEnvironment, CourtPresentation } from './presentation.mjs';
 import { createViewmodel } from './viewmodel.mjs';
@@ -971,6 +971,7 @@ function startGame(mode = 'match', preserveSettings = false) {
 }
 function prepareServe() {
   standReaction=null;stopStandCheer();
+  state.readUntil=0;opponent.returnQuality=null;
   opponent.splitTarget=null;opponent.readTarget=null;opponent.readRally=-1;opponent.recoveryRead=null;
   state.overheadReady=0;state.overheadTurn=0;dash.reset();state.lastMove=-10;
   jumping.reset();state.jump=state.jumpV=0;state.strokePressedAt=-1;
@@ -1189,9 +1190,13 @@ function refreshPrediction() {
     planFootwork(hitIntent.armed(state.timer)?hitIntent.kind||state.shot:'auto');
   }
   if(state.lastHitter==='player'&&!training&&state.mode!=='targets'){
-    const lane=defensiveIntercept(ball.pos,ball.vel,opponent.pos,level,ballTimeScale(),Math.max(0,state.returnDelay-state.timer),opponent.energy);
+    opponent.interceptAt=0;
+    const lane=defensiveIntercept(ball.pos,ball.vel,opponent.pos,level,ballTimeScale(),Math.max(0,state.returnDelay-state.timer),opponent.energy,{
+      velocity:opponent.vel,splitTarget:opponent.splitTarget,speedFactor:opponent.pressure?.speedFactor
+    });
     if(lane){
       state.prediction.intercept=lane;
+      opponent.interceptAt=state.timer+lane.time;
       // Time a small scissor jump only for an overhead the feet can reach.
       const stance=opponentStance(lane);
       const gap=Math.hypot(stance.x-opponent.pos.x,stance.z-opponent.pos.z);
@@ -1214,7 +1219,7 @@ function autoShot() {
   const target=hitIntent.armed(state.timer)&&hitIntent.pointed|| (state.manualLanding?selectedLanding():null);
   return chooseReturn({position:ball.pos,velocity:ball.vel,player:player.pos,playerVelocity:player.vel,speed:player.speed,
     jump:state.jump,stamina:state.stamina,assisted:state.assists,kind:'auto',rally:state.rally,
-    aim:target,pace:ballTimeScale()});
+    aim:target,pace:ballTimeScale(),opponent:opponent.pos});
 }
 function beginSwing(override,source=null) {
   if (state.screen !== 'play') return;
@@ -1322,8 +1327,8 @@ function tryPlayerHit() {
   const wasOpponentShot = state.lastHitter === 'opponent';
   const target = state.swingTarget || selectedLanding(type);
   const attacking=['smash','slicesmash','netkill'].includes(type);
-  const {shot,velocity,cost}=playReturn({position:ball.pos,player:player.pos,kind:type,target,
-    speed:player.speed,jump:state.jump,stamina:state.stamina,assisted:state.assists,
+  const {shot,velocity,cost}=playReturn({position:ball.pos,player:player.pos,kind:type,target,incomingSpeed:Math.hypot(ball.vel.x,ball.vel.z),
+    speed:Math.hypot(player.vel.x+(player.dashVX||0),player.vel.z+(player.dashVZ||0))||player.speed,jump:state.jump,stamina:state.stamina,assisted:state.assists,
     stats:state.playerStats,racketStyle:state.racketStyle,lead:state.timer-(state.strokePressedAt??-1),pace:ballTimeScale('player')});
   state.contactPoint=ball.pos.clone();state.contactElapsed=state.swing;state.impactFrame='player';
   ball.vel.copy(velocity);
@@ -1349,14 +1354,14 @@ function tryPlayerHit() {
   const surprise=expectation&&(expectation.z> -2.3)!==(shot.target.z> -2.3);
   const read=clamp(opponentMemory.confidence*readiness+(surprise?0:anticipated),0,1);
   const splitTime=receiverLevel.boss?receiverLevel.reaction*.6:
-    Math.max(.085-read*.046,receiverLevel.reaction*(.62-.12*readiness));
-  state.returnDelay = state.timer + splitTime + pressure.delay*(.64-.30*readiness)*(1-read*.7)+(surprise?.084*anticipated:0);
+    Math.max(.073-read*.040,receiverLevel.reaction*(.56-.09*readiness));
+  state.returnDelay = state.timer + splitTime + pressure.delay*(.56-.33*readiness)*(1-read*.7)+(surprise?.095*anticipated:0)+pressure.wrongStep*(1-read*.8);
   state.impact = (attacking ? .009 : .0035)*state.motion;
   haptic(attacking?.9:shot.rating==='perfect'?.62:.38,attacking?.55:.22,attacking?68:36);
   state.hitstop = 0; state.stamina = Math.max(0, state.stamina - cost);
   const names = { clear: '高远球', drive: '平抽快打', drop: '网前轻吊', smash: '强力杀球', lift: '反手挑球', net:'搓球控网', push:'推压后场', netkill:'网前扑杀',netcross:'网前勾对角',slicesmash:'劈杀大斜线',slicedrop:'劈吊对角' };
-  const ratings = { perfect: '甜点击球', clean: '扎实回球', scramble: '救险回球' };
-  const strike=shot.fault?'击球失误':state.swingRequestedKind==='netkill'&&type!=='netkill'?'错过扑点，改打':attacking&&state.jump>.15?'跳杀':shot.heavy?'高点重杀':ratings[shot.rating];
+  const ratings = { perfect: '甜点击球', clean: '扎实回球', neutral: '过渡回球', scramble: '救险回球' };
+  const strike=shot.fault?'击球失误':state.swingRequestedKind==='drop'&&type==='net'?'低点挡网':state.swingRequestedKind==='netkill'&&type!=='netkill'?'错过扑点，改打':attacking&&state.jump>.15?'跳杀':shot.heavy?'高点重杀':ratings[shot.rating];
   const reason=attacking&&!shot.heavy&&shot.reason==='高点击球 · 重杀机会'?'短落点限制出球速度':shot.reason;
   feedback(`${strike} · ${names[type]}`, `${recordSpeed()} KM/H · ${reason}`); hitSound(type); refreshPrediction();
   if(state.tutorial&&state.tutorialStage===2)setLessonStage(3);
@@ -1364,7 +1369,7 @@ function tryPlayerHit() {
   ball.flash = .18; ball.trail.length = 0;
   return true;
 }
-function opponentHit() {
+function opponentHit(mishit=false) {
   if(state.lastPlacement?.status==='flying')state.lastPlacement.status='returned';
   const level=currentOpponentLevel(),training=state.mode==='targets'||state.tutorial;
   const feed=practiceFeed(opponent.returns);
@@ -1375,32 +1380,47 @@ function opponentHit() {
   const jammed=opponent.pressure?.key==='body'&&state.lastShot?.type==='drive'&&
     Math.abs(ball.pos.x-opponent.pos.x)<.40&&ball.pos.y>.70&&ball.pos.y<1.83&&ball.vel.length()>8.5;
   const trapped=opponent.pressure?.key==='pinNet'&&ball.pos.y<1.10;
-  const pressure=clamp(pursuit+(jammed?.32:trapped?.21:0),0,1);
+  const incomingSpeed=Math.hypot(ball.vel.x,ball.vel.z);
+  const paceLoad=clamp((incomingSpeed-9)/18,0,1);
+  const rushed=clamp((opponent.vel.length()-2.3)/5,0,1);
+  const pressure=clamp(pursuit*.72+(jammed?.28:trapped?.13:0)+paceLoad*.24+rushed*.14+(mishit?.36:0),0,1);
   const plan=training?{type:feed.type,target:{x:feed.x,z:feed.z},action:'练习喂球',spin:0}:planOpponentStroke({level,position:ball.pos,player:player.pos,playerVelocity:player.vel,energy:opponent.energy,profile:currentMatchIntent().character,match:{jammed,opponentId:state.mode==='match'?state.currentOpponentId:'',style:state.opponentStyle,score:state.score,points:state.matchPoints,recent:matchTactics.points,pattern:opponentMemory.pattern(),incoming:state.lastShot?.type},tactic:OPPONENT_STYLES[state.opponentStyle]?.tactic||'balanced',history:opponent.history,pressure,random});
-  const type=plan.type,shot=training?null:strokeOutcome({position:ball.pos,player:opponent.pos,kind:type,target:plan.target,side:-1,speed:Math.hypot(opponent.vel.x,opponent.vel.z),stamina:opponent.energy,qualityBonus:(level.accuracy-.7)*.18});
+  const type=plan.type,shot=training?null:strokeOutcome({position:ball.pos,player:opponent.pos,kind:type,target:plan.target,side:-1,speed:opponent.vel.length(),jump:opponentJump(state.timer),stamina:opponent.energy,incomingSpeed,pressure,qualityBonus:level.anticipation*(pressure*.11+rushed*.09)-(.059+(1-level.accuracy)*.13+(mishit?.13:0))});
   if(shot){
-    shot.quality=Math.max(.2,shot.quality-pressure*(1-level.anticipation*.68)*.24);
-    const execution=opponentStrokeExecution({level,type,target:shot.target,quality:shot.quality,energy:opponent.energy,pressure,height:ball.pos.y,random});
-    shot.target=execution.target;shot.fault=shot.fault||execution.fault;shot.up=plan.up??execution.up;shot.late=execution.late;
+    const execution=shot.fault?{target:shot.target,late:0}:opponentStrokeExecution({level,type,target:shot.target,quality:shot.quality,energy:opponent.energy,pressure,height:ball.pos.y,random});
+    shot.target=execution.target;shot.fault=shot.fault||execution.fault;
+    shot.up=shot.quality>.73?plan.up??execution.up:execution.up;
+    shot.late=Math.max(execution.late??0,shot.loss*.74);
     const precision=clamp((level.tier-5)/5,0,1)*level.accuracy;
-    const spread=(.035+(1-level.accuracy)*.95)*(1+(1-opponent.energy/100)*.85)+(1-shot.quality)*(.35-.20*precision);
+    const spread=(.028+(1-level.accuracy)*.56)*(1+(1-opponent.energy/100)*.6)+(1-shot.quality)*(.25-.12*precision);
     shot.target.x+=normalRandom()*spread;shot.target.z+=normalRandom()*spread;
+    // A rescue can land short, but never aim on the striker's own side.
+    shot.target.z=Math.max(.56,shot.target.z);
     if(precision>.35&&!shot.fault&&pressure<.55){
       const margin=.1+pressure*.28;
       shot.target.x=clamp(shot.target.x,-COURT.halfWidth+margin,COURT.halfWidth-margin);
       shot.target.z=clamp(shot.target.z,.8,COURT.halfLength-margin);
     }
   }
-  ball.vel.copy(solveShot(ball.pos,shot?.target||plan.target,type,{up:shot?.up,speed:['smash','slicesmash'].includes(type)?(level.power*(type==='slicesmash'?.73:1)+(shot?.heavy?8:0))*(plan.pace??1):type==='netkill'?level.power*.65:type==='drive'&&!training?opponentDriveSpeed(level,ball.pos.y,pressure):type==='push'&&level.peak&&ball.pos.y>1.35?32:null,touch:.6+level.netSkill,late:shot?.late,quality:shot?.quality??1,step:ballTimeScale('opponent')/120}));
+  const control=shot?.quality??1;
+  opponent.returnQuality=shot?.fault?null:shot?.quality??null;
+  const power=level.power*(.48+.52*control)*(plan.pace??1);
+  let speed;
+  if(['smash','slicesmash'].includes(type))speed=power*(type==='slicesmash'?.73:1)*(shot?.heavy?1: .79);
+  if(type==='netkill')speed=Math.min(46,power*.64);
+  if(type==='drive'&&!training)speed=(opponentDriveSpeed(level,ball.pos.y,pressure)??(15+level.attack*9))*(.50+.50*control);
+  if(type==='push'&&!training)speed=(12+clamp((ball.pos.y-1.23)/.85,0,1)*(12+level.netSkill*5))*(.45+.55*control);
+  ball.vel.copy(solveShot(ball.pos,shot?.target||plan.target,type,{up:shot?.up,speed,touch:.6+level.netSkill,late:shot?.late,quality:control,step:ballTimeScale('opponent')/120}));
   // Do not rescale a solved trajectory: it changes the called landing and net clearance.
   if(shot?.fault==='net')ball.vel.y-=5.8;
   reactToReturn(shot?.fault,type,chased>2.3&&pressure>.28,pressure,opponent.pos);
   state.lastShot=null;state.lastFault=null;state.lastHitter='opponent';state.rally++;
   matchTactics.stroke({hitter:'opponent',type,target:shot?.target||plan.target,quality:shot?.quality??1,fault:shot?.fault||null,pressureStrength:pressure,action:plan.action,position:{x:ball.pos.x,y:ball.pos.y,z:ball.pos.z}});
+  state.readUntil=state.timer+(training?0:splitDelay(type,Math.hypot(ball.vel.x,ball.vel.z),state.playerStats.defense));
   opponent.returns++;state.impactFrame='opponent';opponent.swing=.135;opponent.shot=type;opponent.contactPoint=ball.pos.clone();
-  opponent.lastContact={x:ball.pos.x,z:ball.pos.z};opponent.lastTarget={...plan.target};
+  opponent.lastContact={x:ball.pos.x,z:ball.pos.z};opponent.lastTarget={...(shot?.target||plan.target)};
   opponent.recoveryRead=opponentMemory.read(opponent.pos,level);
-  opponent.action=(plan.backhand&&['net','netcross','push','netkill'].includes(type)?'反手 · ':'')+plan.action;opponent.actionAt=state.timer;
+  opponent.action=(mishit?'拍面不稳 · ':control<.57?'救险 · ':'')+(plan.backhand&&['net','netcross','push','netkill'].includes(type)?'反手 · ':'')+plan.action;opponent.actionAt=state.timer;
   opponent.history.push({type,action:plan.action,target:{...plan.target},executedTarget:{...(shot?.target||plan.target)},fault:shot?.fault||null});opponent.history=opponent.history.slice(-6);
   opponent.actionCounts[plan.action]=(opponent.actionCounts[plan.action]||0)+1;
   if(ball.pos.z>-2.6&&['net','netcross','push','netkill'].includes(type)){opponent.netHold=.073;opponent.netLunge=Math.max(opponent.netLunge,type==='netkill'?.95:.78);}
@@ -1544,7 +1564,7 @@ function updatePlayer(dt, pad = null) {
     player.pos.addScaledVector(player.vel, dt); state.lastMove = state.timer;
     player.pos.x = clamp(player.pos.x, -3.4, 3.4); player.pos.z = clamp(player.pos.z, .65, 7.35);
   } else if (state.assists && !state.manualOverride && state.jump===0 && state.timer - state.lastMove > .025 && state.phase === 'rally') {
-    const target = incoming ? receive : recoveryTarget(state.lastShot?.type||'serve',state.lastShot?.target);
+    const target = incoming ? state.timer<state.readUntil?player.pos:receive : recoveryTarget(state.lastShot?.type||'serve',state.lastShot?.target);
     moveCharacter(player, target, footSpeed(state.playerStats,state.stamina,incoming?'chase':'recover',Number(state.sprintAssist)), dt, true);
   } else {
     player.vel.x=moveVelocity(player.vel.x,0,dt);player.vel.z=moveVelocity(player.vel.z,0,dt);player.pos.addScaledVector(player.vel,dt);
@@ -1617,10 +1637,14 @@ function updateOpponent(dt) {
   const moveStart=state.returnDelay;
   const waiting=incoming&&state.timer<=moveStart;
   let target={...base};
-  if(!incoming&&state.phase==='rally'&&opponent.recoveryRead){
+  const coveringLift=['lift','clear'].includes(opponent.shot);
+  if(!incoming&&state.phase==='rally'&&opponent.recoveryRead&&!coveringLift){
     const prediction=opponent.recoveryRead;
     target.x+=(prediction.x-target.x)*prediction.weight*.60;
     target.z+=(prediction.z-target.z)*prediction.weight*.68;
+  }
+  if(!incoming&&state.phase==='rally'&&coveringLift&&opponent.lastTarget){
+    target=coverStraightAttack(target,opponent.lastTarget,level);
   }
   if(state.phase==='serve'||state.phase==='serving'||state.phase==='opponentServe')target={x:opponent.pos.x,z:opponent.pos.z};
   if(state.mode==='targets')target={x:-.35,z:-4.5};
@@ -1649,16 +1673,20 @@ function updateOpponent(dt) {
   const netReach=incoming&&ball.active&&ball.pos.z>-2.6&&ball.pos.y<1.75&&dist<1.65;
   opponent.netLunge=damp(opponent.netLunge,netReach?.9:opponent.netHold>0?.65:0,netReach?21:19,dt);
   if(incoming&&ball.active&&state.mode!=='targets'&&opponent.defenseRally!==state.rally){
-    const windup=scriptedOpponent||level.tier<7?5:level.tier<9?7:8;
+    const fastReturn=ball.vel.z< -10&&ball.vel.y<1.5;
+    const windup=scriptedOpponent?5:fastReturn?3:level.tier<7?5:6;
     const lead=windup/120;
     if(!opponent.strikePlan&&state.timer+lead>=state.returnDelay&&dist<3&&ball.pos.y<3.5){
       const point=ball.pos.clone(),v=ball.vel.clone();
       for(let i=0;i<windup;i++)advance(point,v,dt*ballTimeScale());
-      const feet=opponent.pos.clone().addScaledVector(opponent.vel,lead*.88);
+      const feet=opponent.pos.clone().addScaledVector(opponent.vel,lead*.94);
       const lift=opponentJump(state.timer+lead);
       const shoulderY=1.34+lift-opponent.netLunge*.14;
-      const overheadWindow=point.y<2.10||Math.hypot(point.x-feet.x+.14,point.z-feet.z-.15,point.y-shoulderY)<1.09;
-      if(overheadWindow&&point.y>.34&&v.y<1&&opponentContactWindow({ball:point,position:feet,level,training:scriptedOpponent})&&
+      const passing=point.z-feet.z<.52||v.z< -13;
+      const sitter=netAttackZone({x:point.x,y:point.y,z:-point.z});
+      const prepared=scriptedOpponent||passing||sitter||state.timer+lead+.032>=opponent.interceptAt;
+      const overheadWindow=point.y<2.10||Math.hypot(point.x-feet.x+.14,point.z-feet.z-.15,point.y-shoulderY)<1.19;
+      if(prepared&&overheadWindow&&point.y>.34&&(v.y<1||sitter)&&opponentContactWindow({ball:point,position:feet,level,training:scriptedOpponent})&&
          defensiveReach(point,feet,lift,-1)){
         opponent.strikePlan={point,at:state.timer+lead};
         opponent.contactPoint=point;opponent.swing=.135-lead;
@@ -1674,7 +1702,7 @@ function updateOpponent(dt) {
     opponent.strikePlan=null;
     if (!touched) {
       // A missed string-bed intersection can try again farther along this flight.
-      // A verified contact still gets exactly one error roll.
+      // Only a verified contact can launch a return.
       opponent.swing=0;
       opponent.contactPoint=null;
     } else {
@@ -1688,9 +1716,9 @@ function updateOpponent(dt) {
         footSpeed:Math.hypot(opponent.vel.x,opponent.vel.z),
         chased:opponent.startFoot?Math.hypot(opponent.pos.x-opponent.startFoot.x,opponent.pos.z-opponent.startFoot.z):0,
       });
-      if(random()<chance){
-        opponent.swing=.001;opponent.shot='miss';opponent.action='接球失误';opponent.actionAt=state.timer;
-      }else opponentHit();
+      // A mishit still deflects the cork. The resulting loose return has
+      // to be played out, including any real net or sideline fault.
+      opponentHit(!scriptedOpponent&&random()<chance);
     }
   }
   const speed=Math.hypot(opponent.vel.x,opponent.vel.z);
@@ -2263,10 +2291,14 @@ function updateRallyStrip(){
   const shot=kind==='serve'?'发球':punch?'平高球':SHOT_NAMES[kind]||'回球';
   const cameraName=isBroadcast()?'全场转播':state.cameraMode==='third'?'肩后视角':'第一人称';
   const view=$('#stroke-info');
+  const actor=state.mode==='online'?onlineFrame?.players[onlineSeat]:state.lastShot;
+  const quality=incoming?(state.mode==='online'?onlineFrame?.players[1-onlineSeat]?.quality:opponent.returnQuality):actor?.quality;
+  const grade=kind==='serve'||quality==null?'':quality<.55?'救险':quality<.73?'过渡':quality>=.92?'甜点':'';
+  const who=incoming?'对方':actor?.timed?'精准':'我方';
   if(state.phase==='point')view.textContent=$('#point-reason').textContent||'回合结束';
   else if(state.phase!=='rally')view.textContent=cameraName+'   ·   F3';
-  else if(incoming&&queued)view.textContent='已准备  ·  '+(SHOT_NAMES[state.shot]||'回球');
-  else view.textContent=(incoming?'对方 ':(state.mode==='online'?onlineFrame?.players[onlineSeat]?.timed:state.lastShot?.timed)?'精准 · ':'我方 ')+shot+'   '+$('#speed-label').textContent;
+  else if(incoming&&queued)view.textContent=(grade?'对方'+grade+'  ·  ':'')+'已准备 '+(SHOT_NAMES[state.shot]||'回球');
+  else view.textContent=who+(grade?' · '+grade:'')+' '+shot+'   '+$('#speed-label').textContent;
   const cue=$('#rally-options');
   const offer=state.contactHint&&incoming&&state.phase==='rally'&&!training&&!state.tutorial&&state.mode!=='targets';
   if(offer&&state.optionsFor!==state.rally){
@@ -2277,6 +2309,14 @@ function updateRallyStrip(){
         (netAttackZone(p)?'0 抢扑  /  6 推后':opponent.pos.z> -3.35?'6 推底角  /  7 勾对角':'5 搓网  /  7 勾对角'):
         p.y>2.3?(opponent.pos.z< -4?'3 快吊  /  9 劈吊':'4 重杀  /  8 劈杀'):
         p.y<1.35?'5 挡网  /  U 挑高':'1 平抽  /  6 推后';
+      if(incoming&&['smash','slicesmash','netkill'].includes(kind)&&p.y<1.85)
+        cue.textContent=p.y>1.2?'接杀  ·  1 反抽  /  5 挡直线':'接杀  ·  5 挡网  /  U 挑高';
+      else if(netAttackZone(p))cue.textContent='网前冒高  ·  0 扑球  /  6 推身后';
+      else if(quality!=null&&quality<.66&&p.y>2.30&&p.z<4.7)
+        cue.textContent='回球偏短  ·  4 下压  /  9 劈吊';
+      else if(p.y>2.30&&opponent.pos.z< -4.4)cue.textContent='对手压后  ·  3 吊直线  /  9 劈吊';
+      else if(p.z<2.3&&p.y>1.29&&opponent.pos.z> -2.6)
+        cue.textContent='对手上网  ·  6 推身后  /  7 勾对角';
     }
   }
   cue.hidden=!offer||state.optionsFor!==state.rally||queued||state.swing>0;
@@ -2331,7 +2371,7 @@ function updateHud() {
       }
     }
   }
-  const next=gradeContact({position:ball.pos,player:player.pos,kind:state.shot==='auto'?autoShot():state.shot,speed:player.speed,stamina:state.stamina,jump:state.jump});
+  const next=gradeContact({position:ball.pos,player:player.pos,kind:state.shot==='auto'?autoShot():state.shot,incomingSpeed:Math.hypot(ball.vel.x,ball.vel.z),speed:player.speed,stamina:state.stamina,jump:state.jump});
   const incoming=state.phase==='rally'&&state.lastHitter==='opponent';
   $('#stance-readout').classList.toggle('hidden',!incoming);
   $('#stance-readout').dataset.grade=next.heavy?'heavy':next.quality<.65?'poor':'good';
@@ -3158,6 +3198,7 @@ async function init() {
       const tacticsProof=document.createElement('button');tacticsProof.id='run-tactics-test';tacticsProof.textContent='验证战术球实飞、鼠标方向与辅助接管';panel.prepend(tacticsProof);
       tacticsProof.onclick=()=>{
         const checks=[],savedLevel=$('#difficulty').value,savedAuto=$('#eagle-auto').checked,careerBefore=career;
+        const savedId=state.currentOpponentId,savedSeed=rng;
         const cases=[
           {type:'drop',ball:[1.2,2.7,4],opponent:[-1.7,0,-5.7],target:{x:1.96,z:-1.1}},
           {type:'slicedrop',ball:[1.2,2.7,4],opponent:[1.8,0,-5.7],target:{x:-2.05,z:-1.1}},
@@ -3167,13 +3208,20 @@ async function init() {
           {type:'clear',ball:[-1,2.7,3],opponent:[1.9,0,-1.8],target:{x:-2.05,z:-6.1}},
         ];
         try{
-          $('#eagle-auto').checked=false;
+          $('#eagle-auto').checked=false;state.currentOpponentId='shiYuqi';
           for(const scenario of cases){
             let won=0,legal=0,contacts=0,returned=0,qualitySum=0;
             for(let seed=0;seed<12;seed++){
               $('#difficulty').value='hard';startGame('match');state.sound=false;rng=9029+seed*367;state.phase='rally';state.lastHitter='opponent';state.rally=4;
               ball.pos.fromArray(scenario.ball);ball.vel.set(0,-.2,.3);ball.active=true;player.pos.set(scenario.ball[0],0,scenario.ball[2]+.75);player.vel.set(0,0,0);player.speed=0;
-              opponent.pos.fromArray(scenario.opponent);opponent.vel.set(0,0,0);chooseLanding(scenario.target);state.swingKind=scenario.type;
+              opponent.pos.fromArray(scenario.opponent);opponent.vel.set(0,0,0);
+              // Compare an ordinary clear with a timed, flatter one against
+              // a receiver still closing the net. No point is awarded on touch.
+              if(scenario.type==='clear'&&seed%2){
+                opponent.pos.set(2.42,0,-1.05);opponent.vel.set(1.45,0,2.5);
+                state.strokePressedAt=state.timer-.16;
+              }
+              chooseLanding(scenario.target);state.swingKind=scenario.type;state.swingTarget=selectedLanding(scenario.type,ball.pos);
               state.contactPoint=ball.pos.clone();const hit=tryPlayerHit(),shot=state.lastShot;contacts+=Number(hit);qualitySum+=shot?.quality||0;if(hit&&!shot.fault)legal++;
               for(let n=0;n<600&&state.phase==='rally'&&state.lastHitter==='player';n++)fixedUpdate(1/120);
               if(state.score[0]===1)won++;if(state.lastHitter==='opponent')returned++;
@@ -3191,7 +3239,7 @@ async function init() {
           checks.push({name:'middle-button-line-control',pass:straight.x>0&&diagonal.x<0&&straight.z===diagonal.z,straight,diagonal});
           chooseLanding({x:1.8,z:-5.7});state.swingKind='clear';updateTactics();
           checks.push({name:'landing-marker-agrees-with-selected-target',pass:Math.abs(aimMarker.position.x-selectedLanding('clear').x)<.001&&Math.abs(aimMarker.position.z-selectedLanding('clear').z)<.001});
-        }finally{$('#difficulty').value=savedLevel;$('#eagle-auto').checked=savedAuto;career=careerBefore;updateCareerUI();}
+        }finally{state.currentOpponentId=savedId;rng=savedSeed;$('#difficulty').value=savedLevel;$('#eagle-auto').checked=savedAuto;career=careerBefore;updateCareerUI();}
         $('#test-result').textContent=JSON.stringify({type:'tactical flight integration',pass:checks.every(c=>c.pass),checks},null,2);pauseGame();
       };
       const tacticsMatch=document.createElement('button');tacticsMatch.id='run-tactics-matches';tacticsMatch.textContent='验证五档完整比赛与多种制胜球';panel.prepend(tacticsMatch);
@@ -3214,23 +3262,29 @@ async function init() {
         $('#test-result').textContent=JSON.stringify({pass:results.every(r=>r.finished&&Object.keys(r.actions).length>=4&&r.review?.tip),results},null,2);pauseGame();
       };
       tacticsMatch.onclick=()=>{
+        const savedId=state.currentOpponentId,savedSeed=rng;
         const savedLevel=$('#difficulty').value,savedPoints=$('#match-points').value,savedAuto=$('#eagle-auto').checked,savedAssist=$('#assist-toggle').checked,careerBefore=career,results=[];
         try{
           $('#eagle-auto').checked=false;$('#match-points').value='11';$('#assist-toggle').checked=true;setAssist(true);
+          state.currentOpponentId='shiYuqi';
           for(const difficulty of ['easy','hard','master','pro','legend']){
             $('#difficulty').value=difficulty;startGame('match');state.sound=false;rng=101+opponentLevel(difficulty).tier*97;const driver={};
             const used=new Set();let wasIncoming=false;
             for(let n=0;n<86400&&!state.finished;n++){
               const incoming=state.lastHitter==='opponent'&&state.phase==='rally';
               if(incoming&&!wasIncoming){
-                const kind=opponent.pos.z<-3.9?(state.hits%3===0?'slicedrop':'drop'):opponent.pos.z>-2.7?(state.hits%2?'push':'clear'):state.hits%3===0?'netcross':'clear';
+                const p=state.prediction?.intercept||ball.pos;
+                const kind=p.z<1.75&&p.y>=1.88?'netkill':p.y<1.24?(opponent.pos.z<-3.7?'net':'lift'):
+                  p.y<1.75?(opponent.pos.z>-2.7?'push':state.hits%3===0?'netcross':'drive'):
+                  opponent.pos.z<-3.9?(state.hits%3===0?'slicedrop':'drop'):p.y>2.5&&p.z<4.5?'smash':
+                  opponent.pos.z>-2.7?'push':'clear';
                 setShot(kind);chooseLanding({x:opponent.pos.x>.1?-2.02:2.02,z:SHOT_DEPTHS[kind]});used.add(kind);
               }
               wasIncoming=incoming;playTestStroke(driver);fixedUpdate(1/120);
             }
             results.push({difficulty,finished:state.finished,score:[...state.score],hits:state.hits,seconds:state.timer,methods:{...matchTactics.methods},opponentActions:{...opponent.actionCounts},playerShots:[...used],energy:state.stamina});
           }
-        }finally{$('#difficulty').value=savedLevel;$('#match-points').value=savedPoints;$('#eagle-auto').checked=savedAuto;$('#assist-toggle').checked=savedAssist;setAssist(savedAssist);career=careerBefore;updateCareerUI();}
+        }finally{state.currentOpponentId=savedId;rng=savedSeed;$('#difficulty').value=savedLevel;$('#match-points').value=savedPoints;$('#eagle-auto').checked=savedAuto;$('#assist-toggle').checked=savedAssist;setAssist(savedAssist);career=careerBefore;updateCareerUI();}
         const variety=new Set(results.flatMap(r=>Object.keys(r.methods)));
         $('#test-result').textContent=JSON.stringify({type:'five complete tactical matches',pass:results.every(r=>r.finished)&&variety.size>=3,distinctWinningShots:[...variety],results},null,2);pauseGame();
       };
