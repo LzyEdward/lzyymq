@@ -122,6 +122,31 @@ test('assisted footwork cuts across the old run and recovers two metres without 
  }
 });
 
+test('personal speed scales manual runs, sprint, chase and recovery without changing the other seat or the shuttle',()=>{
+  const slow=readMovement({stats:{speed:.85}}).stats;
+  const standard=readMovement({}).stats;
+  for(const mode of ['manual','chase','recover'])for(const sprint of [0,1]){
+    assert.ok(Math.abs(footSpeed(slow,100,mode,sprint)/footSpeed(standard,100,mode,sprint)-.85)<1e-9);
+  }
+  for(const seat of [0,1]){
+    const run=speed=>{
+      const match=new OnlineMatch(1-seat);
+      match.players[seat].move=readMovement({x:1,stats:{speed}});
+      match.swing(1-seat,readStroke({high:true}));
+      const start=match.players[seat].pos.x;
+      for(let i=0;i<24;i++)match.step();
+      return {dist:match.players[seat].pos.x-start,other:match.players[1-seat].pos,ball:match.ball};
+    };
+    const base=run(1);
+    for(const speed of [.4,.85,1.6]){
+      const sample=run(speed);
+      assert.ok(base.dist>1&&Math.abs(sample.dist/base.dist-speed)<1e-8);
+      assert.deepEqual(sample.other,base.other);
+      assert.deepEqual(sample.ball,base.ball);
+    }
+  }
+});
+
 test('LAN dash spends energy once, has a cooldown and respects both mirrored courts',()=>{
   for(const seat of [0,1]){
     const m=new OnlineMatch(1-seat),p=m.players[seat];

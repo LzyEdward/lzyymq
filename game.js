@@ -808,9 +808,17 @@ function updateTechniqueSummary(){
 }
 function initTechniquePanel(){
   techniquePanel=createTechniquePanel({
-    onPlayerChange:stats=>{state.playerStats=stats;savePreferences();},
+    onPlayerChange:stats=>{
+      const changed=state.playerStats.speed!==stats.speed;
+      state.playerStats=stats;
+      if(changed){
+        if(state.mode==='online')onlineInputAt=0;
+        else if(state.phase==='rally'&&state.lastHitter==='opponent'&&state.prediction)
+          planFootwork(state.prediction.plan||'auto');
+      }
+      savePreferences();
+    },
     onOpponentChange:stats=>{state.opponentStats=stats;updateDifficultyUI();savePreferences();},
-    onResetPlayer:()=>{techniquePanel.write('player',{});refreshPlayerStats();savePreferences();},
     onResetOpponent:()=>{state.opponentStats=normalizeSkills();updateDifficultyUI();savePreferences();},
     onOpen:updateTechniqueSummary,
   });
@@ -2280,7 +2288,8 @@ function updateTactics() {
 function updateRallyStrip(){
   $('.scoreboard').dataset.server=state.server;
   const move=state.assists&&state.manualOverride?'手动接管':state.assists?'辅助跑位':'手动跑位';
-  $('#rally-numbers').textContent=move+'   /   '+(state.phase==='rally'||state.phase==='point'?state.rally+' 拍':'体能 '+Math.round(state.stamina)+'%');
+  const speed=Math.round(state.playerStats.speed*100);
+  $('#rally-numbers').textContent=move+' '+speed+'%   /   '+(state.phase==='rally'||state.phase==='point'?state.rally+' 拍':'体能 '+Math.round(state.stamina)+'%');
   const energy=$('#energy-rule');
   energy.style.width=clamp(state.stamina,0,100)+'%';
   energy.style.background=state.stamina<25?'#ffa368':'';
@@ -2321,7 +2330,7 @@ function updateRallyStrip(){
   }
   cue.hidden=!offer||state.optionsFor!==state.rally||queued||state.swing>0;
   const tips=$('#court-tips');
-  tips.textContent=(isBroadcast()?'点击对方场地选落点':'F3 切换全场转播')+'  ·  F 跑位辅助\n1 平抽   2 高远   3 吊球   4 重杀   5 搓网\n6 推后   7 勾角   8 劈杀   9 劈吊   0 扑球';
+  tips.textContent=(isBroadcast()?'点击对方场地选落点':'F3 切换全场转播')+'  ·  F 跑位辅助\n1 平抽   2 高远   3 吊球   4 重杀   5 搓网\n6 推后   7 勾角   8 劈杀   9 劈吊   0 扑球\n− / +  调整我的移动速度';
 }
 function updateHud() {
   updateRallyStrip();
@@ -2599,7 +2608,7 @@ function pauseGame(finished = false) {
   $('#resume-btn').classList.toggle('hidden', trainingComplete || (finished && Boolean(state.tournamentId)));
   $('#restart-btn').classList.toggle('hidden', trainingComplete);
   $('#pause-overlay').classList.remove('hidden');
-  if (trainingComplete||finished) $('.pause-modal').scrollTop = 0;
+  $('.pause-modal').scrollTop = 0;
   updateHud();
 }
 function updateTacticalReport(){
@@ -2898,7 +2907,7 @@ function bindEvents() {
   }
   for(const dialog of document.querySelectorAll('.lobby-dialog')){
     // Close before launching a second modal or entering the court.
-    dialog.addEventListener('click',e=>{if(e.target.closest('button'))dialog.close();},true);
+    dialog.addEventListener('click',e=>{if(e.target.closest('button:not([data-speed-preset])'))dialog.close();},true);
     dialog.addEventListener('keydown',e=>e.stopPropagation());
   }
 
@@ -3040,6 +3049,13 @@ function bindEvents() {
     if(editing&&e.code!=='Escape')return;
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code) && state.screen === 'play') e.preventDefault();
     if (e.repeat) return;
+    if(state.screen==='play'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&['Minus','Equal','NumpadSubtract','NumpadAdd'].includes(e.code)){
+      e.preventDefault();
+      const direction=e.code==='Minus'||e.code==='NumpadSubtract'?-1:1;
+      techniquePanel.setSpeed(Math.round(state.playerStats.speed*100)+5*direction);
+      feedback('移动速度 '+Math.round(state.playerStats.speed*100)+'%','− 减速  /  + 加速');
+      return;
+    }
     if (e.code === 'KeyB') { openLineReview(); return; }
     if (e.code === 'Escape' || e.code === 'KeyP') { if(['inspect','hand-inspect','shuttle-inspect','equipment-inspect','net-inspect','swing-inspect','overhead-preview'].includes(state.screen)){exitGame();$('#test-panel')?.classList.remove('hidden');$('#masthead')?.classList.remove('hidden');}else if (state.screen === 'play') pauseGame(); else if (state.screen === 'pause') resumeGame(); return; }
     if (state.screen !== 'play') return;
@@ -3399,6 +3415,18 @@ async function init() {
         checks.push({name:'opponent-sliders-change-simulation',pass:high.power>low.power&&high.reaction<low.reaction&&high.reach>low.reach&&high.accuracy>low.accuracy&&high.netSkill>low.netSkill&&high.speed>low.speed&&high.stamina>low.stamina,low,high});
         techniquePanel.write('player',{attack:1.6,defense:.4,control:1.5,net:1.4,speed:.5,stamina:1.2});refreshPlayerStats();
         checks.push({name:'player-sliders-feed-actual-stats',pass:state.playerStats.attack===1.6&&state.playerStats.defense===.4&&state.playerStats.speed===.5,stats:{...state.playerStats}});
+        const runAt=percent=>{
+          techniquePanel.setSpeed(percent);
+          player.pos.set(0,0,4);player.vel.set(0,0,0);state.stamina=100;
+          keys.add('KeyD');
+          for(let i=0;i<24;i++)updatePlayer(1/120);
+          keys.delete('KeyD');
+          return player.pos.x;
+        };
+        const standard=runAt(100),slower=runAt(85);
+        checks.push({name:'speed-controls-scale-actual-movement-once',standard,slower,
+          pass:standard>1&&Math.abs(slower/standard-.85)<.001&&state.playerStats.attack===1.6&&
+          ['#run-speed-home','#run-speed-pause','#player-speed'].every(id=>$(id).value==='85')});
         const soft=createGroundMotion({x:0,y:.03,z:0},{x:1,y:-2,z:-2}),hard=createGroundMotion({x:0,y:.03,z:0},{x:1,y:-18,z:-5});let softApex=0,hardApex=0;
         for(let i=0;i<360;i++){stepGroundMotion(soft,1/120);stepGroundMotion(hard,1/120);softApex=Math.max(softApex,soft.pos.y);hardApex=Math.max(hardApex,hard.pos.y);}
         checks.push({name:'energy-dependent-rebound-and-rest',pass:hardApex>softApex+.3&&hard.settled&&soft.settled,hardApex,softApex});

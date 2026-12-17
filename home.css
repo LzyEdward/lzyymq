@@ -57,6 +57,8 @@ body:has(#menu:not(.hidden)) .icon-btn {background:#fffdf4;color:#20392f;border:
 .form-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;}
 .form-grid label {display:grid;gap:6px;font-size:13px;font-weight:700;}
 .form-grid label:first-child {grid-column:1/-1;}
+#match-options .setting-row small {color:#53665b;font-size:11px;}
+#match-options .setting-row select {font-size:12px;color:var(--line);background:#fffdf5;border:1px solid #849386;border-radius:7px;padding:7px;}
 .form-grid select {width:100%;background:#fffdf5;border:1px solid #849386;border-radius:7px;color:#20392f;min-height:42px;padding:6px;font:inherit;}
 .lobby-dialog p,.lobby-dialog #difficulty-detail {color:#53665b;font-size:13px!important;line-height:1.65!important;}
 .sheet-done {min-height:42px;margin-top:10px;width:100%;}
