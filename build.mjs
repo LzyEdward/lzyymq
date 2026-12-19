@@ -55,8 +55,13 @@ for(const file of ['hair-surface.mjs','sports-towel.mjs','render-loop.mjs','rack
 const htmlFile=path.join(out,'index.html');
 // The source page uses release URLs for direct static hosting. Let the build
 // assign content versions to those links so preloads match the imported files.
-const sourceHtml=(await readFile(htmlFile,'utf8')).replace(/((?:src|href)="\.\/[^"?]+\.(?:mjs|js|css))\?v=[^"]+"/g,'$1"');
-await writeFile(htmlFile,sourceHtml.replace('<script type="module" src="./bootstrap.js"></script>',`<script>${await readFile(path.join(root,'bootstrap.js'),'utf8')}</script>`));
+const sourceHtml=(await readFile(htmlFile,'utf8'))
+ .replace(/  <script type="importmap">[\s\S]*?<\/script>\s*/,'  ')
+ .replaceAll('three.module.min.js','three.module.js').replaceAll('three.core.min.js','three.core.js')
+ .replace('assets/athlete-web.mjs','assets/athlete-data.mjs')
+ .replace(/((?:src|href)="\.\/[^"?]+\.(?:mjs|js|css))\?v=[^"]+"/g,'$1"');
+const start=await readFile(path.join(root,'bootstrap.js'),'utf8');
+await writeFile(htmlFile,sourceHtml.replace(/<script id="court-start">[\s\S]*?<\/script>/,()=>'<script id="court-start">\n'+start+'\n  </script>'));
 for(const file of ['racket-catalog.mjs','racket-gallery.mjs','racket-gallery.css','hall-context.mjs','tactics.mjs','tactics.css','match-mind.mjs','court-palette.mjs'])await cp(path.join(root,file),path.join(out,file));
 for(const file of ['centre-court.mjs','match-court.css','rally-play.mjs','match-kit.mjs','camera-mode.mjs','training.mjs'])await cp(path.join(root,file),path.join(out,file));
 for(const file of ['stand-audio.mjs','spectator-head.mjs'])await cp(path.join(root,file),path.join(out,file));
