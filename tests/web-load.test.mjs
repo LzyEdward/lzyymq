@@ -44,3 +44,18 @@ test('Pages has a self-contained startup, and preloads resolve to the exact modu
     assert.ok((await readFile(new URL('../'+imports[file],import.meta.url))).length);
   }
 });
+
+test('two successive timeouts still keep all previously downloaded pieces',async()=>{
+  const visits=new Map(),retries=[];
+  const model=await loadMesh(manifest,{timeout:100,onRetry:done=>retries.push(done),read:(url,size,signal)=>{
+    const name=url.pathname.split('/').pop();
+    visits.set(name,(visits.get(name)||0)+1);
+    if(name!=='part-12.bin'||url.searchParams.get('retry')==='2')return read(url);
+    return new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(Error('timeout'))));
+  }});
+  assert.equal(visits.size,manifest.parts.length);
+  assert.equal(visits.get('part-12.bin'),3);
+  assert.equal([...visits.values()].reduce((a,b)=>a+b),manifest.parts.length+2);
+  assert.equal(retries.length,2);
+  assert.deepEqual(model.positions,source.positions);
+});

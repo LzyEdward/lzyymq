@@ -55,5 +55,8 @@
    });
    try{observer.observe({type:'resource',buffered:true});}catch{observer.disconnect();}
  }
+ // Start the mesh now, instead of waiting for the entire game dependency graph.
+ // The shared import URL lets the browser evaluate it just once.
+ import('./assets/athlete-data.mjs').catch(()=>{});
  import('./game.js').catch(error=>fail('游戏文件未加载完成，'+error.message+'。请检查网络后重试。'));
 })();

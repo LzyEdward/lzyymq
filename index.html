@@ -4,13 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
   <meta name="theme-color" content="#fbf5e7">
-<title>来拍！· 羽毛球俱乐部 | LZYYMQ 8.0.1</title>
+<title>来拍！· 羽毛球俱乐部 | LZYYMQ 8.0.2</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
   <script type="importmap">
     {"imports":{
-      "./vendor/three/addons/utils/BufferGeometryUtils.js":"./vendor/three/addons/utils/BufferGeometryUtils.js?v=8.0.1",
+      "./vendor/three/addons/utils/BufferGeometryUtils.js":"./vendor/three/addons/utils/BufferGeometryUtils.js?v=8.0.2",
       "./vendor/three/build/three.module.js":"./vendor/three/build/three.module.min.js",
-      "./assets/athlete-data.mjs":"./assets/athlete-web.mjs?v=8.0.1",
+      "./assets/athlete-data.mjs":"./assets/athlete-web.mjs?v=8.0.2",
       "./player-movement.mjs":"./player-movement.mjs?v=8.0.0",
       "./movement-panel.mjs":"./movement-panel.mjs?v=8.0.0",
       "./network-sync.mjs":"./network-sync.mjs?v=8.0.0",
@@ -65,7 +65,7 @@
   </script>
   <link rel="modulepreload" href="./vendor/three/build/three.core.min.js">
   <link rel="modulepreload" href="./vendor/three/build/three.module.min.js">
-  <link rel="modulepreload" href="./assets/athlete-web.mjs?v=8.0.1">
+  <link rel="modulepreload" href="./assets/athlete-web.mjs?v=8.0.2">
   <link rel="modulepreload" href="./athlete-real.mjs?v=8.0.0">
   <link rel="modulepreload" href="./viewmodel.mjs?v=8.0.0">
   <link rel="modulepreload" href="./game.js?v=8.0.0">
@@ -374,6 +374,9 @@
    });
    try{observer.observe({type:'resource',buffered:true});}catch{observer.disconnect();}
  }
+ // Start the mesh now, instead of waiting for the entire game dependency graph.
+ // The shared import URL lets the browser evaluate it just once.
+ import('./assets/athlete-data.mjs').catch(()=>{});
  import('./game.js').catch(error=>fail('游戏文件未加载完成，'+error.message+'。请检查网络后重试。'));
 })();
   </script>

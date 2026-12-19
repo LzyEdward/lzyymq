@@ -31,23 +31,28 @@ async function fetchPart(url,length,signal){
   return raw;
 }
 
-export async function loadMesh(manifest,{read=fetchPart,timeout=18000,onProgress=()=>{}}={}){
+export async function loadMesh(manifest,{read=fetchPart,timeout=24000,onRetry=()=>{},onProgress=()=>{}}={}){
   const parts=new Array(manifest.parts.length),base=new URL('./court-mesh/',import.meta.url);
   let next=0,done=0,failed=false;
   async function worker(){
     while(!failed&&next<manifest.parts.length){
       const index=next++;
       const [name,size]=manifest.parts[index];
-      for(let attempt=0;attempt<2;attempt++){
+      for(let attempt=0;attempt<3;attempt++){
         const controller=new AbortController();
         const timer=setTimeout(()=>controller.abort(),timeout);
         try{
           const url=new URL(name,base);
-          if(attempt)url.searchParams.set('retry','1');
+          if(attempt)url.searchParams.set('retry',String(attempt));
           parts[index]=await read(url,size,controller.signal);
           break;
         }catch(error){
-          if(attempt){failed=true;throw error;}
+          // A loss of connectivity can stall several transfers at once.
+          // Give those parts another chance while keeping the completed ones.
+          if(failed||attempt===2||(attempt===1&&!controller.signal.aborted)){
+            failed=true;throw error;
+          }
+          onRetry(done,parts.length);
         }finally{clearTimeout(timer);}
       }
       if(!failed)onProgress(++done,parts.length);
