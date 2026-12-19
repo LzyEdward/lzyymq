@@ -57,15 +57,23 @@ export const TRAINING_NAMES = Object.freeze({
 });
 const mixedOrder = ['receive', 'net', 'attack', 'net', 'receive', 'attack', 'net', 'attack'];
 
-export function trainingRep(mode, index) {
+export function defenseTrainingOptions(value={}){
+ const pace=Number(value.pace);
+ return {pace:Number.isFinite(pace)?Math.max(.7,Math.min(1.3,pace)):1,
+  lane:['alternate','left','right'].includes(value.lane)?value.lane:'alternate',repeat:Boolean(value.repeat)};
+}
+
+export function trainingRep(mode, index, settings={}) {
+ const defenseOptions=defenseTrainingOptions(settings);
+ if(mode==='defense'&&defenseOptions.repeat)index=0;
   const kind = mode === 'mixed' ? mixedOrder[index % mixedOrder.length] : mode;
   const drill = drills[kind] || receive;
-  const side = index % 2 ? -1 : 1;
+  const side = mode==='defense'&&defenseOptions.lane!=='alternate'?(defenseOptions.lane==='right'?-1:1):index % 2 ? -1 : 1;
   const [x,z] = drill.targets[Math.floor(index / 2) % drill.targets.length];
   const origin = { ...drill.origin, x: drill.origin.x * side };
   const target = { x: -x * side, z };
   const serveIndex=Math.floor(index/2)%4;
-  const options = kind === 'pounce' ? { up: [5.1,5.45,5,5.25][Math.floor(index/2)%4] } : kind==='serveReceive'?{up:[3.65,3.65,6.5,9.7][serveIndex]}:drill.feedType === 'serve' ? { up: 5.4 } : kind === 'defense' ? { speed: 24 + index * 2 } : {};
+  const options = kind === 'pounce' ? { up: [5.1,5.45,5,5.25][Math.floor(index/2)%4] } : kind==='serveReceive'?{up:[3.65,3.65,6.5,9.7][serveIndex]}:drill.feedType === 'serve' ? { up: 5.4 } : kind === 'defense' ? { speed: (24 + index * 2)*defenseOptions.pace } : {};
   const feedType=kind==='recovery'&&index>=4?'drop':drill.feedType;
   const velocity = solveShot(origin, target, feedType, options);
   const goal = kind === 'corners' ? { x: 2.05 * side, z: index % 4 < 2 ? -1.25 : -5.75 } : null;
@@ -98,8 +106,8 @@ export function gradeTrainingRep(kind, { shot, landing, outcome, missed, rep,rec
     const success = shot.type === 'netkill' && shot.launchY < 0;
     return { success, reason: success ? `抢扑进场 · ${shot.kmh} km/h` : '这拍没有下压 · 再早一步上网按 0' };
   }
-  if (kind === 'defense' && !['net', 'netcross', 'lift'].includes(shot.type)) {
-    return { success: false, reason: '已回球 · 用搓球、勾对角或挑球化解杀球' };
+  if (kind === 'defense' && !['net', 'netcross', 'lift', 'drive'].includes(shot.type)) {
+    return { success: false, reason: '已回球 · 用搓球、勾对角、抽挡或挑球化解杀球' };
   }
   if (kind === 'duel') {
     const straight = rep.requiredStroke === 'net' && landing.x * rep.target.x > 0;
@@ -119,6 +127,6 @@ export function gradeTrainingRep(kind, { shot, landing, outcome, missed, rep,rec
   }
   return {
     success: true,
-    reason: kind === 'attack' ? `下压进场 · ${shot.kmh} km/h` : kind === 'net' ? `网前落点 · 距网 ${Math.abs(landing.z).toFixed(1)} 米` : '接发进场',
+    reason: kind === 'attack' ? `下压进场 · ${shot.kmh} km/h` : kind === 'net' ? `网前落点 · 距网 ${Math.abs(landing.z).toFixed(1)} 米` : kind === 'defense' ? '防守回球进场' : '接发进场',
   };
 }

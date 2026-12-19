@@ -4,6 +4,15 @@ import {matchIntent,characterWeight} from './match-mind.mjs';
 import {strategyWeight} from './rally-strategy.mjs';
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 
+// Rushed or low contacts lose some pace even when the player selected a
+// smash. Existing shot choice, body balance and physical flight remain in use.
+export function opponentSmashSpeed({power,type,heavy,energy=100,pressure=0,height=2.8}){
+ const fatigue=1-.07*(1-clamp(energy/100,0,1));
+ const position=1-.09*clamp((2.6-height)/1.15,0,1);
+ const rush=1-.09*clamp(pressure,0,1);
+ return power*(type==='slicesmash'?.73:1)*(heavy?1:.79)*fatigue*position*rush;
+}
+
 export function peakLinDan(level, opponentId){
  if(opponentId!=='linDan'||level.tier!==10)return level;
  return {...level,name:'巅峰林丹',peak:true,speed:level.speed*1.23,acceleration:level.acceleration*1.34,

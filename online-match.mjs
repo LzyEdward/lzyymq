@@ -203,12 +203,14 @@ export class OnlineMatch {
     const player = this.players[seat], swing = player.swinging;
     if (!swing || this.tick < swing.due) return;
     const position = courtView(this.ball.pos, seat), input = player.move;
-    player.swinging = null;
     const velocity = courtView(this.ball.vel, seat);
-    if(!meetsRacket(position,velocity,swing.contact,player.pos,player.jump)) {
-      player.swing=0;
+    if(!meetsRacket(position,velocity,swing.contact,player.pos,player.jump,1,swing.kind)) {
+      // Match the local simulation's short contact window while retaining
+      // the same physical string intersection on every tick.
+      if(this.tick>=swing.due+2){player.swinging=null;player.swing=0;}
       return;
     }
+    player.swinging = null;
     const {shot,velocity:launch,cost}=playReturn({position,player:player.pos,kind:swing.kind,target:swing.target,incomingSpeed:Math.hypot(velocity.x,velocity.z),
       speed:player.dashSpeed||Math.hypot(player.vel.x,player.vel.z),jump:player.jump,stamina:player.energy,stats:input.stats,
       racketStyle:input.racketStyle,assisted:input.assist,bodyLoad:player.balance.load,lead:(this.tick+1-swing.created)*MATCH_STEP});
@@ -231,7 +233,7 @@ export class OnlineMatch {
     }else if(player.dash.remaining>0) {
       player.vel=still();
     }else if(!manual&&!owned&&input.assist&&this.phase==='rally'&&player.jump===0&&this.tick-player.lastMove>3) {
-      const target=incoming?(this.tick<player.readUntil?player.pos:player.assistTarget):recoveryTarget(player.lastKind,player.lastTarget);
+      const target=incoming?(this.tick<player.readUntil?player.pos:player.assistTarget):recoveryTarget(player.lastKind,player.lastTarget,player.quality);
       burstEffort=incoming&&player.energy>8?Number(input.sprintAssist)*player.burst.power:0;
       const top=footSpeed(input.stats,player.energy,incoming?'chase':'recover',burstEffort);
       approachVelocity(player.pos,player.vel,target,top,MATCH_STEP,input.movement);

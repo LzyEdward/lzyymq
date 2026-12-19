@@ -31,6 +31,7 @@ export function gradeContact({position,player,kind='clear',side=1,speed=0,jump=0
  const [lo,hi]=HEIGHT_BANDS[stroke]||HEIGHT_BANDS.clear;
  const smash=stroke==='smash',overhead=smash||stroke==='clear'||stroke==='drop';
  const touch=stroke==='net'||stroke==='netcross'||stroke==='drop';
+ const netTouch=(stroke==='net'||stroke==='netcross')&&position.z*side<2.5;
  const lateral=Math.abs(position.x-player.x),front=(player.z-position.z)*side;
  const distance=Math.hypot(lateral,front),y=position.y-jump*(overhead?.53:1);
  const heightFit=1-clamp((Math.max(lo-y,0)+Math.max(y-hi,0)*.72)/(smash?1.13:1.25),0,1);
@@ -42,8 +43,11 @@ export function gradeContact({position,player,kind='clear',side=1,speed=0,jump=0
  const pace=clamp((incomingSpeed-7.5)/17,0,1);
  const jam=pace*clamp((.41-lateral)/.41,0,1)*clamp((2.1-y)/.6,0,1);
  const balance=clamp(1-running*(.49+.21*stretch)-clamp(bodyLoad,0,1)*.18,.15,1);
+ // A controlled lunge can carry momentum into a short racket action. Preserve
+ // the penalties for extreme reach, low contact, fatigue and a hard reversal.
+ const netControl=netTouch?clamp((1-stretch)*(.55+.45*heightFit),0,1):0;
  const load=(1-heightFit)*(smash?.39:.35)+stretch*.21+wide*.13+behind*.30+
-   (1-balance)*(touch?.52:.43)+fatigue*.18+pace*(stroke==='lift'?.09:.16)+jam*.09;
+   (1-balance)*(touch?.52-.18*netControl:.43)+fatigue*.18+pace*(stroke==='lift'?.09:netTouch?.11:.16)+jam*.09;
  const quality=clamp(1-load,.12,1);
  const heavy=smash&&quality>=.86&&position.y>=2.55&&front>=.15&&lateral<=.9&&stamina>=20&&balance>=.82;
  const rating=contactRating(quality);

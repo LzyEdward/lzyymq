@@ -1,7 +1,7 @@
 import {SnapshotBuffer,LocalMovementPrediction,NetworkQuality} from './network-sync.mjs';
 import {OpponentStrategy} from './rally-strategy.mjs';
 import {playerServe,serveSettings,netContactDescription,SERVE_STYLES,SERVE_PLACEMENTS} from './serve-play.mjs';
-import {RallyRecorder,createRallyReplay} from './rally-replay.mjs';
+import {RallyRecorder,ReceiveReview,createRallyReplay} from './rally-replay.mjs';
 import {crowdContext} from './crowd-behavior.mjs';
 import {BurstEnergy,MovementBalance,movementSettings} from './player-movement.mjs';
 import {createMovementPanel} from './movement-panel.mjs';
@@ -27,7 +27,7 @@ import { createAthlete } from './athlete.mjs';
 import {cameraMode,toggleCameraMode,orbitLook,thirdPersonPose,thirdPersonLift,thirdPersonFov,shuttleScreenCue,THIRD_PERSON_PITCH,avatarObstruction,avatarSwingTime} from './camera-mode.mjs';
 import { movementVector, gradeContact, strokeOutcome, shotTarget, SHOT_DEPTHS, Dash, targetDistance, DRILL_TARGETS, practiceFeed } from './gameplay.mjs';
 import { OPPONENT_LEVELS, LEVEL_DESCRIPTIONS, LEVEL_REFERENCES, opponentLevel, placementSpread, singlesServiceSide, matchFinished, rankName, freshCareer, parseCareer, settleMatch, worldStandings } from './competition.mjs';
-import {coverStraightAttack,peakLinDan,peakLinZhiyuan,peakMickey,opponentFacingPlayer,planOpponentStroke,recoveryBase,opponentFootwork,opponentReceiveMissChance,opponentStrokeExecution,opponentServePlan,opponentDriveSpeed,opponentContactWindow,opponentStance,defensiveIntercept,opponentReceiveBase,opponentWeaknessProfile,opponentWeaknessKey} from './opponent-ai.mjs';
+import {coverStraightAttack,peakLinDan,peakLinZhiyuan,peakMickey,opponentFacingPlayer,planOpponentStroke,recoveryBase,opponentFootwork,opponentReceiveMissChance,opponentStrokeExecution,opponentServePlan,opponentDriveSpeed,opponentContactWindow,opponentStance,defensiveIntercept,opponentReceiveBase,opponentWeaknessProfile,opponentWeaknessKey,opponentSmashSpeed} from './opponent-ai.mjs';
 import { trackAngles, stepTracking, highBallOffset, stepHighBallOffset, manualLookTakeover, overheadPreparation } from './tracking.mjs';
 import { loadSurfaceMaps, createEnvironment, CourtPresentation } from './presentation.mjs';
 import { createViewmodel } from './viewmodel.mjs';
@@ -121,7 +121,7 @@ let trainingMode = 'mixed', training = null;
 const dash = new Dash();
 const burstEnergy=new BurstEnergy(),movementBalance=new MovementBalance();
 let movementPanel,rallyReplay;
-const rallyRecorder=new RallyRecorder(),opponentStrategy=new OpponentStrategy();
+const rallyRecorder=new RallyRecorder(),receiveReview=new ReceiveReview(),opponentStrategy=new OpponentStrategy();
 state.servePlacement='body';state.courtFraming='standard';
 state.movement=movementSettings();state.burst=100;
 const jumping=new JumpMotion(COURT_JUMP),movementOwner=new MovementOwnership();
@@ -938,6 +938,14 @@ function feedback(title, subtitle) {
   $('#hit-feedback strong').textContent = title; $('#hit-feedback span').textContent = subtitle || '';
   $('#hit-feedback').style.opacity = 1; state.feedback = 1.5;
 }
+function recordReceiveMiss(){
+ const reason=receiveReview.diagnosis();
+ if(!reason)return '';
+ const near=receiveReview.closest;
+ rallyRecorder.stroke(state.timer,{hitter:'player',type:'miss',reason,position:near?.position||ball.pos,
+  player:near?.player||player.pos,planned:receiveReview.planned,opponent:opponent.pos});
+ return reason;
+}
 function opponentWeaknessForShot(type,target){
   const key=opponentWeaknessKey({position:{x:target?.x||0,y:2.1,z:target?.z||-3},shot:type});
   opponent.lastWeakness=key;opponent.exposure[key]=(opponent.exposure[key]||0)+1;
@@ -953,7 +961,10 @@ function startGame(mode = 'match', preserveSettings = false) {
   groundMotion = null; lastLineReview = null; reviewPending = -1; flightRecorder.reset();
   $('#eagle-point-review').classList.add('hidden'); $('#last-line-review').disabled = true;
   initAudio(); state.mode = mode;
-  training = mode === 'training' ? { mode: trainingMode, completed: [], best: trainingBest(trainingMode), newBest: false } : null;
+  const defenseSettings={pace:Number($('#defense-training-pace').value),lane:$('#defense-training-lane').value,repeat:$('#defense-training-repeat').checked};
+  const trainingKey=trainingMode==='defense'&&(defenseSettings.pace!==1||defenseSettings.lane!=='alternate'||defenseSettings.repeat)
+    ?`defense-${defenseSettings.pace}-${defenseSettings.lane}-${defenseSettings.repeat}`:trainingMode;
+  training = mode === 'training' ? { mode: trainingMode, key:trainingKey, settings:defenseSettings, completed: [], best: trainingBest(trainingKey), newBest: false } : null;
   $('#training-lift').hidden=training?.mode!=='defense';
   $('#training-pounce').hidden=training?.mode!=='pounce';
   standReaction=null;stopStandCheer();
@@ -1056,10 +1067,10 @@ function trainingBest(mode, score) {
 }
 
 function prepareTrainingRep() {
-  const rep = trainingRep(training.mode, training.completed.length);
+  const rep = trainingRep(training.mode, training.completed.length,training.settings);
   training.rep = rep;
   training.shot = null;
-  training.recovered=false;training.recoveryTarget=null;
+  training.recovered=false;training.recoveryTarget=null;training.feedAt=null;
   state.phase = 'feed';
   state.countdown = 1.15;
   state.stamina = 100;
@@ -1104,22 +1115,24 @@ function releaseTrainingRep() {
   opponent.swing = .135;
   opponent.shot = feedType;
   opponent.contactPoint = ball.pos.clone();
-  refreshPrediction();
+  training.feedAt=state.timer;
+  refreshPrediction(true);
   hitSound(feedType, true);
 }
 
 function completeTrainingRep(landing, outcome) {
   const result = gradeTrainingRep(training.rep.kind, { shot: training.shot, landing, outcome, missed: state.swingMissed, rep: training.rep,recovered:training.recovered });
+  if(!training.shot&&state.lastHitter==='opponent'&&landing?.z>0){const reason=recordReceiveMiss();if(reason)result.reason=reason;}
   rallyRecorder.sample(state.timer,{ball:ball.pos,player:player.pos,opponent:opponent.pos,rally:state.rally},true);
   rallyRecorder.finish({detail:result.reason,tip:training.rep.hint});
   for(const button of document.querySelectorAll('[data-rally-replay]'))button.disabled=false;
-  training.completed.push({ ...result, name: training.rep.name, kmh: training.shot?.kmh || 0 });
+  training.completed.push({ ...result, name: training.rep.name, kmh: training.shot?.kmh || 0, quality:training.shot?.quality, lead:training.shot?.lead, inputAfterFeed:receiveReview.pressed&&training.feedAt!=null?receiveReview.pressed.time-training.feedAt:null });
   if (result.success) tone(630 + training.completed.filter(rep => rep.success).length*35, .11, .08);
   if (training.completed.length === TRAINING_REPS) {
     const score = training.completed.filter(rep => rep.success).length;
     training.newBest = score > training.best;
     training.reward = training.best < 6 && score >= 6 ? { duel:'网前蛙王', defense:'轨道防守员', corners:'四角王冠' }[training.mode] : null;
-    trainingBest(training.mode, score);
+    trainingBest(training.key, score);
     training.best = Math.max(score, training.best);
     updateCareerUI();
   }
@@ -1149,7 +1162,8 @@ function updateTrainingResult() {
     const label = document.createElement('b');
     label.textContent = rep.name;
     const detail = document.createElement('span');
-    detail.textContent = rep.reason;
+    const timing=Number.isFinite(rep.inputAfterFeed)?(rep.inputAfterFeed<0?'发球前已准备':`发球后 ${rep.inputAfterFeed.toFixed(2)} 秒按键`):'未记录按键';
+    detail.textContent = training.mode==='defense' ? `${rep.reason} · ${Number.isFinite(rep.quality)?`球质 ${Math.round(rep.quality*100)}% · `:''}${timing}${Number.isFinite(rep.lead)?` · 按键至触球 ${rep.lead.toFixed(2)} 秒`:''}` : rep.reason;
     row.dataset.success = String(rep.success);
     row.append(label, detail);
     return row;
@@ -1189,7 +1203,7 @@ function serve() {
   if(state.tutorial){
     ball.pos.set(0,2.4,-4.8);ball.previous.copy(ball.pos);
     ball.vel.copy(solveShot(ball.pos,{x:player.pos.x,z:clamp(player.pos.z-.6,2.2,5.6)},'clear'));
-    ball.active=true;state.phase='rally';state.lastHitter='opponent';state.rally=1;opponent.returns=0;refreshPrediction();return;
+    ball.active=true;state.phase='rally';state.lastHitter='opponent';state.rally=1;opponent.returns=0;refreshPrediction(true);return;
   }
   if (state.mode === 'targets') {
     $('#serve-hint').classList.add('hidden');
@@ -1198,7 +1212,7 @@ function serve() {
     ball.vel.copy(solveShot(ball.pos, { x: feed.x * .7, z: feed.z }, feed.type));
     ball.active = true; state.phase = 'rally'; state.lastHitter = 'opponent'; state.rally = 1;
     state.serveCount++; opponent.swing = .001; state.swing = 0; state.targetArmed = false;
-    refreshPrediction(); hitSound(feed.type, true); recordSpeed();
+    refreshPrediction(true); hitSound(feed.type, true); recordSpeed();
     return;
   }
   $('#serve-hint').classList.remove('hidden');ball.pos.set(player.pos.x-.1,1.16,player.pos.z-1.05);ball.previous.copy(ball.pos);
@@ -1220,13 +1234,20 @@ function planFootwork(kind) {
   state.prediction.plan=kind;
   state.prediction.intercept=spot||state.prediction.overhead;
 }
-function refreshPrediction() {
+function refreshPrediction(newIncoming = false) {
   const level=currentOpponentLevel(),opponentHeight=level.rating>=1350?2.8:2.3;
   state.prediction = predict(ball.pos, ball.vel, state.lastHitter === 'player' ? -1 : 1, state.lastHitter === 'player' ? opponentHeight : 2.85,ballTimeScale());
   if(state.lastHitter==='player'&&state.lastPlacement?.status==='flying'){
     state.lastPlacement.landing=state.prediction.landing;state.lastLanding=state.prediction.landing;
   }
   if(state.lastHitter==='opponent'){
+    if(newIncoming){
+      receiveReview.reset();
+      if(hitIntent.armed(state.timer)){
+        receiveReview.press(hitIntent.lastPressAt,hitIntent.kind||state.shot);
+        rallyRecorder.stroke(state.timer,{hitter:'player',type:'press',reason:'来球前已准备',position:ball.pos,player:player.pos,opponent:opponent.pos});
+      }
+    }
     state.prediction.overhead=state.prediction.intercept;
     planFootwork(hitIntent.armed(state.timer)?hitIntent.kind||state.shot:'auto');
   }
@@ -1270,6 +1291,10 @@ function beginSwing(override,source=null) {
   if (!['rally','opponentServe','serve','feed'].includes(state.phase)) return;
   if (state.phase==='rally'&&state.lastHitter!=='opponent') return;
   if (!hitIntent.press(state.timer, override || null,source)) return;
+  if(state.phase==='rally'&&state.lastHitter==='opponent'){
+    receiveReview.press(state.timer,override||state.shot);
+    rallyRecorder.stroke(state.timer,{hitter:'player',type:'press',reason:'准备 '+(override||state.shot),position:ball.pos,player:player.pos,opponent:opponent.pos});
+  }
   hitIntent.pointed=pointed;
   if(state.phase==='rally'&&state.prediction&&state.prediction.plan!==(override||state.shot))planFootwork(override||state.shot);
   if((override==='smash'||override==='slicesmash'||override==='netkill')&&state.swing>0&&!state.swingContact&&!state.swingMissed&&
@@ -1358,12 +1383,14 @@ function handleHitIntent() {
   if(state.mode==='targets'&&state.target)state.swingTarget={x:state.target.x,z:state.target.z};
   else state.swingTarget=hitIntent.pointed||selectedLanding(state.swingKind,anticipated);
   state.contactPoint=V(anticipated.x,anticipated.y,anticipated.z);
+  receiveReview.planned={...anticipated};
+  rallyRecorder.stroke(state.timer,{hitter:'player',type:'prepare',reason:'预计触球点',position:ball.pos,planned:anticipated,player:player.pos,opponent:opponent.pos});
 }
 function nextCork(){
   const next=ball.pos.clone(),v=ball.vel.clone();advance(next,v,ballTimeScale()/120);return next;
 }
 function tryPlayerHit() {
-  if(!ball.active||state.lastHitter!=='opponent'||!meetsRacket(ball.pos,ball.vel,state.contactPoint,player.pos,state.jump,ballTimeScale()))return false;
+  if(!ball.active||state.lastHitter!=='opponent'||!meetsRacket(ball.pos,ball.vel,state.contactPoint,player.pos,state.jump,ballTimeScale(),state.swingKind))return false;
   const type=state.swingKind;
   const wasOpponentShot = state.lastHitter === 'opponent';
   const target = state.swingTarget || selectedLanding(type);
@@ -1371,12 +1398,13 @@ function tryPlayerHit() {
   const {shot,velocity,cost}=playReturn({position:ball.pos,player:player.pos,kind:type,target,incomingSpeed:Math.hypot(ball.vel.x,ball.vel.z),
     speed:Math.hypot(player.vel.x+(player.dashVX||0),player.vel.z+(player.dashVZ||0))||player.speed,jump:state.jump,stamina:state.stamina,assisted:state.assists,
     stats:state.playerStats,racketStyle:state.racketStyle,bodyLoad:movementBalance.load,lead:state.timer-(state.strokePressedAt??-1),pace:ballTimeScale('player')});
+  receiveReview.hit(state.timer,shot.quality);
   const netDetail=netContactDescription({kind:type,position:ball.pos,quality:shot.quality,balance:shot.balance,timed:shot.timed});
   shot.netDetail=netDetail;
   rallyRecorder.stroke(state.timer,{hitter:'player',type,quality:shot.quality,reason:shot.reason,position:ball.pos,target:shot.target,player:player.pos,opponent:opponent.pos});
   state.contactPoint=ball.pos.clone();state.contactElapsed=state.swing;state.impactFrame='player';
   ball.vel.copy(velocity);
-  if(training){training.shot={type,kmh:Math.round(ball.vel.length()*3.6),launchY:ball.vel.y,quality:shot.quality,reason:shot.reason,contact:{x:ball.pos.x,y:ball.pos.y,z:ball.pos.z}};training.recoveryTarget=recoveryTarget(type,shot.target);}
+  if(training){training.shot={type,kmh:Math.round(ball.vel.length()*3.6),launchY:ball.vel.y,quality:shot.quality,reason:shot.reason,lead:state.timer-(state.strokePressedAt??state.timer),contact:{x:ball.pos.x,y:ball.pos.y,z:ball.pos.z}};training.recoveryTarget=recoveryTarget(type,shot.target,shot.quality);}
   state.lastTarget = shot.target; state.lastQuality = shot.quality; state.contactFlash = .38;state.lastShot={type,...shot,intended:{...target}};state.lastFault=shot.fault;
   if(!shot.fault)opponentWeaknessForShot(type,shot.target);
   const prior=opponentMemory.shots.at(-1)?.target;
@@ -1451,7 +1479,7 @@ function opponentHit(mishit=false) {
   opponent.returnQuality=shot?.fault?null:shot?.quality??null;
   const power=level.power*(.48+.52*control)*(plan.pace??1);
   let speed;
-  if(['smash','slicesmash'].includes(type))speed=power*(type==='slicesmash'?.73:1)*(shot?.heavy?1: .79);
+  if(['smash','slicesmash'].includes(type))speed=opponentSmashSpeed({power,type,heavy:shot?.heavy,energy:opponent.energy,pressure,height:ball.pos.y});
   if(type==='netkill')speed=Math.min(46,power*.64);
   if(type==='drive'&&!training)speed=(opponentDriveSpeed(level,ball.pos.y,pressure)??(15+level.attack*9))*(.50+.50*control);
   if(type==='push'&&!training)speed=(12+clamp((ball.pos.y-1.23)/.85,0,1)*(12+level.netSkill*5))*(.45+.55*control);
@@ -1473,7 +1501,7 @@ function opponentHit(mishit=false) {
   if(ball.pos.z>-2.6&&['net','netcross','push','netkill'].includes(type)){opponent.netHold=.073;opponent.netLunge=Math.max(opponent.netLunge,type==='netkill'?.95:.78);}
   ball.spin=plan.spin||(['netcross','slicedrop','slicesmash'].includes(type)?1.2+level.netSkill:0);ball.spinAt=state.timer;
   if(!training)opponent.energy=Math.max(15,opponent.energy-(['smash','slicesmash'].includes(type)?6.5:3.2)/level.stamina);
-  hitSound(type,true);refreshPrediction();recordSpeed();ball.trail.length=0;
+  hitSound(type,true);refreshPrediction(true);recordSpeed();ball.trail.length=0;
 }
 function scorePoint(winner, reason) {
   if (state.phase !== 'rally') return;
@@ -1483,6 +1511,9 @@ function scorePoint(winner, reason) {
   const playerWon = winner === 'player';
   const scoreBefore = [...state.score];
   const result=matchTactics.finish({playerWon,lastHitter:state.lastHitter,reason,opponentEnergy:opponent.energy,playerPosition:{x:player.pos.x,z:player.pos.z}});
+  if(!playerWon&&state.lastHitter==='opponent'&&ball.pos.z>0&&reason.includes('落地')){
+    const detail=recordReceiveMiss();if(detail)result.detail=`${result.detail||'本拍漏接'} · ${detail}`;
+  }
   rallyRecorder.sample(state.timer,{ball:ball.pos,player:player.pos,opponent:opponent.pos,rally:state.rally},true);rallyRecorder.finish(result);
   for(const button of document.querySelectorAll('[data-rally-replay]'))button.disabled=false;
   const pointValue=matchPointValue(state.format,result);
@@ -1614,7 +1645,7 @@ function updatePlayer(dt, pad = null) {
     player.pos.addScaledVector(player.vel, dt); state.lastMove = state.timer;
     player.pos.x = clamp(player.pos.x, -3.4, 3.4); player.pos.z = clamp(player.pos.z, .65, 7.35);
   } else if (state.assists && !state.manualOverride && state.jump===0 && state.timer - state.lastMove > .025 && state.phase === 'rally') {
-    const target = incoming ? state.timer<state.readUntil?player.pos:receive : recoveryTarget(state.lastShot?.type||'serve',state.lastShot?.target);
+    const target = incoming ? state.timer<state.readUntil?player.pos:receive : recoveryTarget(state.lastShot?.type||'serve',state.lastShot?.target,state.lastShot?.quality);
     burstEffort=incoming&&state.stamina>8?Number(state.sprintAssist)*burstEnergy.power:0;
     moveCharacter(player, target, footSpeed(state.playerStats,state.stamina,incoming?'chase':'recover',burstEffort), dt, true);
   } else {
@@ -1858,7 +1889,7 @@ function updateSwing(dt) {
     if (!tryPlayerHit() && state.swing >= contactDelay+.018) {
       state.swingMissed = true;
       noise(.07, 420, .035, 'highpass');
-      feedback('挥空了', '挥拍稍早或站得太远 · 跟球移动，再提前按下');
+      feedback('挥空了', receiveReview.diagnosis()||'跟球移动，再提前准备');
     }
   }
   const recovery=strokeTiming(state.swingKind).recovery;
@@ -2012,7 +2043,8 @@ function finalStep(avatar,spot,side){
  const point=avatar.root.worldToLocal(V(spot.x,spot.y,spot.z));
  const distance=Math.hypot(point.x,point.z);
  if(distance>2.25||point.z<-.22)return null;
- const defense=close?0:clamp((Math.abs(point.x)-.28)/.43,0,1);
+ const fast=Math.hypot(ball.vel.x,ball.vel.z)>12;
+ const defense=close?0:Math.max(fast?.24:0,clamp((Math.abs(point.x)-.28)/.43,0,1));
  if(!close&&defense===0)return null;
  const proximity=clamp((2.25-distance)/1.15,0,1);
  const load=clamp((.255-gap)/.204,0,1)*proximity;
@@ -2505,13 +2537,16 @@ function fixedUpdate(dt) {
   if(state.phase==='opponentServe'){
     state.countdown-=dt;ball.pos.set(opponent.pos.x,1.06,opponent.pos.z+.65);
     if(state.countdown<.135&&opponent.swing===0){opponent.swing=Math.max(.001,.135-state.countdown);opponent.shot='serve';opponent.contactPoint=ball.pos.clone();}
-    if(state.countdown<=0){state.phase='rally';ball.active=true;state.lastHitter='opponent';state.rally=1;state.serveCount++;opponent.returns=0;opponent.swing=.135;opponent.shot='serve';opponent.contactPoint=ball.pos.clone();ball.spin=0;ball.spinAt=state.timer;const {target,up}=opponentServePlan({level:currentOpponentLevel(),serverSide:singlesServiceSide('opponent',state.score),receiver:player.pos,random});state.lastShot={type:'serve',intended:{...target}};rallyRecorder.stroke(state.timer,{hitter:'opponent',type:'serve',position:ball.pos,target,player:player.pos,opponent:opponent.pos,reason:'对手发球'});ball.vel.copy(solveShot(ball.pos,target,'serve',{up,step:ballTimeScale('opponent')/120}));ball.previous.copy(ball.pos);refreshPrediction();hitSound('serve',true);recordSpeed();}
+    if(state.countdown<=0){state.phase='rally';ball.active=true;state.lastHitter='opponent';state.rally=1;state.serveCount++;opponent.returns=0;opponent.swing=.135;opponent.shot='serve';opponent.contactPoint=ball.pos.clone();ball.spin=0;ball.spinAt=state.timer;const {target,up}=opponentServePlan({level:currentOpponentLevel(),serverSide:singlesServiceSide('opponent',state.score),receiver:player.pos,random});state.lastShot={type:'serve',intended:{...target}};rallyRecorder.stroke(state.timer,{hitter:'opponent',type:'serve',position:ball.pos,target,player:player.pos,opponent:opponent.pos,reason:'对手发球'});ball.vel.copy(solveShot(ball.pos,target,'serve',{up,step:ballTimeScale('opponent')/120}));ball.previous.copy(ball.pos);refreshPrediction(true);hitSound('serve',true);recordSpeed();}
   }
 }
 
 function captureRally(){
  if(training?.shot&&training.recoveryTarget){const target=training.recoveryTarget;if(Math.hypot(player.pos.x-target.x,player.pos.z-target.z)<.8)training.recovered=true;}
- if(state.phase==='rally')rallyRecorder.sample(state.timer,{ball:ball.pos,player:player.pos,opponent:opponent.pos,rally:state.rally});
+ if(state.phase==='rally'){
+  rallyRecorder.sample(state.timer,{ball:ball.pos,player:player.pos,opponent:opponent.pos,rally:state.rally});
+  if(state.lastHitter==='opponent')receiveReview.sample(state.timer,ball.pos,player.pos,state.jump);
+ }
 }
 
 function animate() {
@@ -3246,7 +3281,7 @@ async function init() {
         start: startGame, serve, swing: beginSwing, pause: pauseGame, resume: resumeGame, setAssist, setShot,
         renderSurface:()=>({viewport:[innerWidth,innerHeight],cameraAspect:camera.aspect,drawingBuffer:renderer.getDrawingBufferSize(new THREE.Vector2()).toArray(),postprocess:[presentation.target.width,presentation.target.height],quality:presentation.quality,pixelRatio:renderer.getPixelRatio()}),
         snapshot: () => ({ screen: state.screen, phase: state.phase, mode: state.mode, score: [...state.score], rally: state.rally, hits: state.hits, maxRally: state.maxRally, target: state.target, targetHits: state.targetHits, targetShots: state.targetShots, targetStreak: state.targetStreak, aim: state.aim, lastHitter: state.lastHitter, ball: ball.pos.toArray(), velocity: ball.vel.toArray(), player: player.pos.toArray(), opponent: opponent.pos.toArray(), prediction: state.prediction, fps: Math.round(fps), render: renderer.info.render }),
-        placeIncoming: (pos, vel) => { state.screen = 'play'; state.phase = 'rally'; state.lastHitter = 'opponent'; ball.pos.fromArray(pos); ball.vel.fromArray(vel); ball.active = true; state.swing = 0; refreshPrediction(); },
+        placeIncoming: (pos, vel) => { state.screen = 'play'; state.phase = 'rally'; state.lastHitter = 'opponent'; ball.pos.fromArray(pos); ball.vel.fromArray(vel); ball.active = true; state.swing = 0; refreshPrediction(true); },
       };
       const panel=document.createElement('div');panel.id='test-panel';panel.style.cssText='position:fixed;left:20px;top:115px;z-index:50;background:#12382f;padding:12px;max-width:350px;font:12px sans-serif;border:1px solid #dcf49a';
       panel.innerHTML='<button id="run-play-test">运行长按 60 秒对打测试</button><button id="run-input-suite">验证左右球路与提前点击</button><button id="run-target-test">验证打点挑战</button><button id="run-v2-test">验证手动操作与比赛</button><button id="inspect-model">查看人物近景</button><button id="run-perf-test">测量 180 帧实际表现</button><button id="run-scene-test">检查当前场景坐标</button><pre id="test-result">等待测试</pre>';document.body.append(panel);

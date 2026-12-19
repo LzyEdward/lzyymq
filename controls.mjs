@@ -77,16 +77,22 @@ export function canContact({ position, velocity, player, active, lastHitter, ass
 
 // A low defensive racket can reach only as far as the shoulder, arm and shaft
 // together. Getting an input into the preparation window does not make contact.
-export function defensiveReach(ball, feet, jump=0, side=1) {
+export function defensiveReach(ball, feet, jump=0, side=1, extension=0) {
   const height=ball.y-jump;
   const dx=ball.x-feet.x-.16*side, front=(feet.z-ball.z)*side;
   const crouch=Math.max(0,Math.min(.46,(1.32-height)*.52));
-  return front>=-.35 && Math.hypot(dx,front-.16,height-(1.42-crouch))<=1.21;
+  return front>=-.35 && Math.hypot(dx,front-.16,height-(1.42-crouch))<=1.21+Math.max(0,Math.min(.10,extension));
 }
 
-export function reachableContact(ball,feet,jump=0) {
+export function defensiveExtension(kind,velocity){
+  const compact=['net','netcross','lift','drive'].includes(kind);
+  const pace=Math.hypot(velocity?.x||0,velocity?.z||0);
+  return compact?Math.max(0,Math.min(.10,(pace-12)*.0125)):0;
+}
+
+export function reachableContact(ball,feet,jump=0,extension=0) {
   const y=ball.y-jump;
-  if(y<2.30)return defensiveReach(ball,feet,jump);
+  if(y<2.30)return defensiveReach(ball,feet,jump,1,extension);
   const front=feet.z-ball.z, across=ball.x-feet.x-.12;
   const reach=1.36-.53*Math.min((y-2.3)/.85,1);
   return y<=3.15&&front>=-.34&&Math.hypot(across,front-.18)<=reach;
@@ -162,7 +168,7 @@ export function swingWindow({position,velocity,player,playerVelocity={x:0,z:0},k
  const futurePlayer=approachFeet(player,playerVelocity,assisted,lookAhead);
  if(!canContact({...contact,position:anticipated,velocity:v,player:futurePlayer,jump,assisted}))return null;
  if(kind==='netkill')return netKillOpportunity(anticipated,futurePlayer,jump)?anticipated:null;
- if(!reachableContact(anticipated,futurePlayer,jump))return null;
+ if(!reachableContact(anticipated,futurePlayer,jump,defensiveExtension(kind,v)))return null;
  const desiredHeight=({clear:2.48,drive:1.9,drop:2.55,slicedrop:2.65,smash:2.98,slicesmash:2.98,lift:1.25,net:1.5,netcross:1.5,push:1.82})[kind]??2.1;
  if(age>.22){
   // A fast flat exchange can pass the shoulder before it falls to the

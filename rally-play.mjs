@@ -1,7 +1,7 @@
 // Shared by the 120 Hz local simulation and both receiver-relative LAN seats.
 // Coordinates always have the receiver at positive z, looking toward the net.
 import {clamp, netHeightAt, solveShot} from './physics.mjs';
-import {reachableContact, approachingKill, crossesStrings, receiveIntercept, receivingTarget, strokeTiming} from './controls.mjs';
+import {reachableContact, defensiveExtension, approachingKill, crossesStrings, receiveIntercept, receivingTarget, strokeTiming} from './controls.mjs';
 import {smartStroke, strokeOutcome, racketPowerBoost, techniqueTarget} from './gameplay.mjs';
 import {directionalTarget} from './tactics.mjs';
 import {movementSettings} from './player-movement.mjs';
@@ -124,8 +124,8 @@ export function naturalReturn({position,kind,aim=0,target,opponent,auto=false,mo
 
 // Compare the swept cork to the *planned* string plane, independent of the
 // render camera or animation frame. A high reach narrows above the shoulder.
-export function meetsRacket(position,velocity,planned,feet,jump,pace=1) {
-  if(!planned||position.z<.38||position.y<.075||!reachableContact(position,feet,jump))return false;
+export function meetsRacket(position,velocity,planned,feet,jump,pace=1,kind='clear') {
+  if(!planned||position.z<.38||position.y<.075||!reachableContact(position,feet,jump,defensiveExtension(kind,velocity)))return false;
   const local=t=>({x:position.x-planned.x+velocity.x*t,
     y:.51+position.y-planned.y+velocity.y*t,z:position.z-planned.z+velocity.z*t});
   return crossesStrings(local(-pace/120),local(pace/120));
@@ -136,7 +136,10 @@ export function meetsRacket(position,velocity,planned,feet,jump,pace=1) {
 export function playReturn({position,player,kind,target,speed,jump,stamina,assisted,stats,racketStyle,lead=1,pace=1,incomingSpeed=0,bodyLoad=0}) {
   const timing=clamp(1-Math.abs(lead-.16)/.15,0,1);
   const touch=['drop','slicedrop','net','netcross','lift'].includes(kind);
-  const preparation=clamp((lead-.26)/.40,0,1)*.095+clamp((.12-lead)/.10,0,1)*.10;
+  // Holding a queued defensive action is anticipation, not a long swing.
+  // Keep the preparation penalty for overhead attacks and late reactions.
+  const queuedTouch=['net','netcross','lift','drive'].includes(kind);
+  const preparation=clamp((lead-.26)/.40,0,1)*(queuedTouch?.018:.095)+clamp((.12-lead)/.10,0,1)*.10;
   const shot=strokeOutcome({position,player,kind,target,speed,jump,assisted,incomingSpeed,bodyLoad,
     stamina:stamina*(.72+.28*stats.stamina),attackBonus:Math.max(0,stats.attack-1),
     qualityBonus:(stats.control-1)*.30+(touch?(stats.net-1)*.25:0)+timing*.025-preparation-.034});
@@ -184,13 +187,17 @@ export function playReturn({position,player,kind,target,speed,jump,stamina,assis
   return {shot,velocity,cost};
 }
 
-export function recoveryTarget(kind,target) {
+export function recoveryTarget(kind,target,quality=1) {
   const short=['net','netcross','drop','slicedrop'].includes(kind)&&target?.z>-2.3;
   const attack=['smash','slicesmash','netkill'].includes(kind);
   // Cover the likely straight reply. Follow an attack, retreat deeper after
   // giving the opponent time to get underneath a long lift.
-  return {x:clamp((target?.x||0)*(short?.31:attack?.24:.16),-.79,.79),
-    z:short?2.62:attack?3.06:kind==='drive'?3.37:kind==='serve'?3.45:3.88};
+  const uncertainty=clamp((.8-(Number.isFinite(quality)?quality:1))/.8,0,1);
+  const base=short?2.62:attack?3.06:kind==='drive'?3.37:kind==='serve'?3.45:3.88;
+  // A loose return is more likely to be attacked. Hold a little deeper and
+  // cover less aggressively towards the intended lane.
+  return {x:clamp((target?.x||0)*(short?.31:attack?.24:.16)*(1-.25*uncertainty),-.79,.79),
+    z:base+(short?.32:attack?.27:.14)*uncertainty};
 }
 
 // The first two steps get priority. Recovery has a separate speed limit
