@@ -43,6 +43,15 @@ test('a drill scores the actual shot and landing independently of the selected s
   assert.match(gradeTrainingRep('receive', { missed:true }).reason, /挥空/);
 });
 
+test('recovery drill requires quality, reaching the shuttle and returning to the ready area', () => {
+  const rep = trainingRep('recovery', 0);
+  const good = {rep, shot: {quality: .8, contact: {x: 1.8, z: 5.6}}, landing: {x: 1, z: -5}, recovered: true};
+  assert.equal(gradeTrainingRep('recovery', good).success, true);
+  assert.equal(gradeTrainingRep('recovery', {...good, recovered: false}).success, false);
+  assert.equal(gradeTrainingRep('recovery', {...good, shot: {...good.shot, quality: .5}}).success, false);
+  assert.equal(gradeTrainingRep('recovery', {...good, shot: {...good.shot, contact: {x: 0, z: rep.startZ}}}).success, false);
+});
+
 test('challenge drills require the called net stroke, a defensive return, or the lit corner', () => {
   const left = trainingRep('duel', 0), diagonal = trainingRep('duel', 2);
   assert.ok(gradeTrainingRep('duel', { rep: left, shot: { type: 'net' }, landing: { x: -1.5, z: -1.2 } }).success);

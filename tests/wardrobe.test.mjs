@@ -20,14 +20,14 @@ function withPlayer(check){
   check(actor,wardrobe,original,second);
  }finally{globalThis.document=doc;}
 }
-test('eight full kits change the clothing, preserve the chosen portrait and restore the skinned school uniform',()=>{
+test('eleven full kits change the clothing, preserve the chosen portrait and restore the skinned school uniform',()=>{
  withPlayer((actor,wardrobe,original,second)=>{
   actor.setKit('linNan');
   const surface=actor.head.getObjectByName('Portrait surface'),collar=actor.body.getObjectByName('深圳校服 · 立体翻领和纽扣');
   const blue=actor.torso.material,pants=actor.meshes[2].geometry,base=surface.geometry;
   const torso=actor.torso,skin=actor.meshes[1].geometry,skinCount=skin.index.count;
   assert.ok(collar.isSkinnedMesh&&collar.visible);
-  assert.equal(festivalKits.length,8);
+  assert.equal(festivalKits.length,11);
   actor.setFace(second);
   assert.notEqual(surface.geometry,base);
   const colors=new Set();
@@ -46,12 +46,12 @@ test('eight full kits change the clothing, preserve the chosen portrait and rest
    actor.root.traverseVisible(o=>{
     assert.ok(o.matrixWorld.elements.every(Number.isFinite),o.name);
     if(o.isMesh&&o.name.startsWith(kit.id)){
-     assert.ok(o.geometry.index.count>0);
+     assert.ok(o.geometry.index.count>0,o.name);
      assert.ok(o.geometry.attributes.position.array.every(Number.isFinite));
     }
    });
   }
-  assert.equal(colors.size,8);
+  assert.equal(colors.size,11);
   actor.setKit('linNan');wardrobe.select('none');actor.setFace();
   assert.equal(surface.material.map,original);assert.equal(surface.geometry,base);
   assert.equal(torso.material,blue);assert.equal(actor.meshes[2].geometry,pants);

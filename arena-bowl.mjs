@@ -1,5 +1,6 @@
 import {headRings} from './spectator-head.mjs';
 import {arenaSeats} from './arena-layout.mjs';
+import {spectatorGesture} from './crowd-behavior.mjs';
 
 export function createArenaBowl(T,mergeGeometries){
  const group=new T.Group();group.name='Four-sided competition arena';
@@ -133,16 +134,17 @@ export function createArenaBowl(T,mergeGeometries){
   dummy.quaternion.setFromUnitVectors(up,direction.multiplyScalar(1/length)).premultiply(yawQ);
   dummy.scale.set(radius,length,radius);dummy.updateMatrix();mesh.setMatrixAt(index,dummy.matrix);
  }
- function pose(p,i,time,age,power,attention=0,side=0,target=null){
+ function pose(p,i,time,age,power,attention=0,side=0,target=null,context={}){
   const local=age-p.delay-(side&&side*p.x<0?.18:0);
   const response=power*smooth(local,0,.35)*(1-smooth(local,1.32,2.05));
+  const gesture=spectatorGesture(i,response,context);
   const stand=smooth(response,p.threshold,1),beat=Math.sin(time*p.tempo+i);
   const idle=Math.sin(time*(1.1+.13*(i%6))+i)*.022;
   const build=p.build,neck=p.neck;
   const gaze=target?Math.atan2((target.x-p.x)*p.cos-(target.z-p.z)*p.sin,(target.x-p.x)*p.sin+(target.z-p.z)*p.cos):p.turn;
   const turn=T.MathUtils.clamp(gaze,-.85,.85)*.74+p.glance+.07*Math.sin(i+time*.54);
-  const tilt=.035+p.glance*.4+idle*2-(target?Math.min(.28,Math.max(0,target.y-1)*.045):0);
-  const lift=stand*.365,lean=p.lean+idle+stand*.075+attention*(.062+.032*Math.sin(i));
+  const tilt=.035+p.glance*.4+idle*2+gesture.sag*.22-(target?Math.min(.28,Math.max(0,target.y-1)*.045):0);
+  const lift=stand*.365*(1-gesture.sag),lean=p.lean+idle+stand*.075+attention*(.062+.032*Math.sin(i))+gesture.lean;
   const hip=.48+lift,shoulder=.90+lift+neck;
   const headY=1.088+lift+neck,headZ=.044+lean,headX=idle*.45+Math.sin(turn)*.041;
   place(torsos,i,p,[0,.73+lift+.5*neck,.015+lean],[.202*build,.28+neck*.52,.125*build],.07+stand*.08+lean*.78,undefined,turn*.22);
@@ -152,8 +154,8 @@ export function createArenaBowl(T,mergeGeometries){
   yawQ.setFromAxisAngle(up,p.yaw);
   for(const side of [-1,1]){
    const n=i*6+(side>0?3:0),leg=i*4+(side>0?2:0),sx=side*.159*build;
-   const clap=p.waves&&side>0?0:response;
-   const wave=p.waves&&(i%3===0||side>0)?response*smooth(power,.31,.73):0;
+   const clap=p.waves&&side>0?0:response*gesture.clap;
+   const wave=p.waves&&(i%3===0||side>0)?response*smooth(power,.31,.73)*gesture.wave:0;
    const ex=side*(.205+.09*wave+.026*clap),ey=shoulder-.194+.30*wave+.055*clap;
    const ez=lean+.061+.025*wave+.07*clap;
    const wx=side*(.177+.13*wave+.075*beat*wave-clap*(.13+.04*beat));
@@ -196,10 +198,10 @@ export function createArenaBowl(T,mergeGeometries){
  const counts=[active.length,active.length,active.length,active.length*6,active.length*4,active.length*2,active.filter(p=>p.hat>=0).length,2*active.filter(p=>p.stick>=0).length];
  let lastTime=-Infinity;
  for(const o of moving)o.instanceMatrix.setUsage(T.DynamicDrawUsage);
- group.userData.updateCrowd=(time,age=-1,power=0,attention=0,side=0,target=null)=>{
+ group.userData.updateCrowd=(time,age=-1,power=0,attention=0,side=0,target=null,context={})=>{
   if(time>=lastTime&&time-lastTime<1/(age>=0?18:6))return;
   lastTime=time;
-  for(let i=0;i<active.length;i++)pose(people[i],i,time,age,power,attention,side,target);
+  for(let i=0;i<active.length;i++)pose(people[i],i,time,age,power,attention,side,target,context);
   for(const mesh of moving){
    const attribute=mesh.instanceMatrix;
    attribute.clearUpdateRanges();

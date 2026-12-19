@@ -1,6 +1,7 @@
 import {advance} from './physics.mjs';
 import {netAttackZone} from './controls.mjs';
 import {matchIntent,characterWeight} from './match-mind.mjs';
+import {strategyWeight} from './rally-strategy.mjs';
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 
 export function peakLinDan(level, opponentId){
@@ -63,13 +64,14 @@ export function opponentReceiveBase({serverX=.45,high=false}={}){
 // half can wait for a drive instead of chasing its first crossing near the net.
 // At shoulder height leave space for a defensive swing. For an overhead,
 // get under the cork with the racket shoulder slightly behind it.
-export function opponentStance(point){
+export function opponentStance(point,level=null){
  // Prediction snapshots normally include height, but a compact caller may
  // only provide the court coordinates. Keep the stance finite so a partial
  // snapshot never silently freezes the receiver's footwork.
  const height=Number.isFinite(point?.y)?point.y:1.75;
  const overhead=clamp((height-1.85)/.65,0,1);
- return {x:clamp(point.x+.13,-3.1,3.1),z:clamp(point.z-.61+overhead*.35,-7.05,-.7)};
+ const lowSetback=level?Math.min(.61,level.reach*(.61+level.netSkill*.17)*.82):.61;
+ return {x:clamp(point.x+.13,-3.1,3.1),z:clamp(point.z-lowSetback+overhead*(lowSetback-.26),-7.05,-.7)};
 }
 export function defensiveIntercept(origin,velocity,feet,level,pace=1,reaction=level.reaction*.50,energy=100,
   movement={}) {
@@ -93,7 +95,7 @@ export function defensiveIntercept(origin,velocity,feet,level,pace=1,reaction=le
   if(i<=wait||i%2||p.z>-.55||p.z<-6.8)continue;
   const sitter=level.tier>=4&&netAttackZone({x:p.x,y:p.y,z:-p.z});
   if(!sitter&&(v.y>1||p.y>(fast?2.25:preferredHeight+.14)))continue;
-  const stance=opponentStance(p);
+  const stance=opponentStance(p,level);
   let at=position,vel=speed;
   // Sample the same acceleration and braking laws as live play. Two-tick
   // steps are enough here; the real contact still uses the swept cork.
@@ -349,6 +351,7 @@ export function planOpponentStroke({level,position,player,playerVelocity={x:0,z:
   if(repeatedLane)candidate.weight*=winningLane?.82:.56;
   if(same.length===2&&same.every(p=>p.type===candidate.type)&&candidates.some(p=>p.type!==candidate.type))candidate.weight*=winningLane?.68:.12;
   candidate.weight*=characterWeight(candidate,{intent,pressure,position,player:{x:anticipatedX,z:anticipatedZ},last,level});
+  candidate.weight*=strategyWeight(candidate,match.plan,{x:anticipatedX,z:anticipatedZ},pressure);
   if(tactic==='power'&&['smash','netkill','drive'].includes(candidate.type))candidate.weight*=1.62;
   if(tactic==='angle'&&['slicesmash','slicedrop','netcross','drop','net'].includes(candidate.type)&&Math.abs(candidate.target.x-position.x)>1.1)candidate.weight*=1.8;
   if(tactic==='rally'&&['clear','drive'].includes(candidate.type))candidate.weight*=1.28;

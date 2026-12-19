@@ -152,7 +152,7 @@ test('LAN dash spends energy once, has a cooldown and respects both mirrored cou
     const m=new OnlineMatch(1-seat),p=m.players[seat];
     m.swing(m.server,readStroke({high:true}));p.move=readMovement({x:-1,z:-1});
     const before={...p.pos};
-    m.dash(seat);m.dash(seat);assert.equal(p.energy,86);
+    m.dash(seat);m.dash(seat);assert.equal(p.energy,92);assert.equal(p.burst.value,74);
     for(let i=0;i<23;i++)m.step();
     assert.ok(p.pos.x<before.x-1&&p.pos.z<before.z-1);
     assert.ok(Math.hypot(p.pos.x-before.x,p.pos.z-before.z)<1.62);

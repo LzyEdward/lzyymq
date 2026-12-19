@@ -150,6 +150,9 @@ test('two WebSocket clients share room, serve, score, and resume their original 
   }
   const send = (socket, message) => socket.send(JSON.stringify(message));
   const a = await peer(), b = await peer();
+  const pong = read(a, m => m.type === 'pong');
+  send(a, {type: 'ping', sent: 123.456});
+  assert.equal((await pong).sent, 123.456);
   const created = read(a, m => m.type === 'room');
   send(a, {type: 'create'});
   const {code} = await created;
@@ -161,6 +164,11 @@ test('two WebSocket clients share room, serve, score, and resume their original 
   send(a, {type: 'ready'});
   send(b, {type: 'ready'});
   const {round} = await start;
+  const acknowledged = read(b, m => m.match?.players[1].inputSeq === 90 && m.match.players[1].vel.x > 0);
+  send(b, {type: 'move', round, seq: 90, x: .25});
+  send(b, {type: 'move', round, seq: 89, x: -1});
+  await acknowledged;
+  send(b, {type: 'move', round, seq: 91});
   const pointA = read(a, m => m.match?.phase === 'point');
   const pointB = read(b, m => m.match?.phase === 'point');
   send(a, {type: 'hit', round, kind: 'auto'});
@@ -175,4 +183,7 @@ test('two WebSocket clients share room, serve, score, and resume their original 
   assert.equal((await resumed).seat, 1);
   const restored = await read(replacement, m => m.type === 'snapshot');
   assert.deepEqual(restored.match.score, [1, 0]);
+  const freshInput = read(replacement, m => m.match?.players[1].inputSeq === 1 && m.match.players[1].vel.x > 0);
+  send(replacement, {type: 'move', round, seq: 1, x: 1});
+  await freshInput;
 });

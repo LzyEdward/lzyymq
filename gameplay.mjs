@@ -26,7 +26,7 @@ const HEIGHT_BANDS = {
 };
 function contactRating(q){return q>=.92?'perfect':q>=.73?'clean':q>=.55?'neutral':'scramble';}
 
-export function gradeContact({position,player,kind='clear',side=1,speed=0,jump=0,stamina=100,incomingSpeed=0}) {
+export function gradeContact({position,player,kind='clear',side=1,speed=0,jump=0,stamina=100,incomingSpeed=0,bodyLoad=0}) {
  const stroke=kind==='slicesmash'?'smash':kind==='slicedrop'?'drop':kind;
  const [lo,hi]=HEIGHT_BANDS[stroke]||HEIGHT_BANDS.clear;
  const smash=stroke==='smash',overhead=smash||stroke==='clear'||stroke==='drop';
@@ -41,7 +41,7 @@ export function gradeContact({position,player,kind='clear',side=1,speed=0,jump=0
  const fatigue=clamp((68-stamina)/58,0,1);
  const pace=clamp((incomingSpeed-7.5)/17,0,1);
  const jam=pace*clamp((.41-lateral)/.41,0,1)*clamp((2.1-y)/.6,0,1);
- const balance=1-running*(.49+.21*stretch);
+ const balance=clamp(1-running*(.49+.21*stretch)-clamp(bodyLoad,0,1)*.18,.15,1);
  const load=(1-heightFit)*(smash?.39:.35)+stretch*.21+wide*.13+behind*.30+
    (1-balance)*(touch?.52:.43)+fatigue*.18+pace*(stroke==='lift'?.09:.16)+jam*.09;
  const quality=clamp(1-load,.12,1);
@@ -71,9 +71,9 @@ export function smartStroke({position,player,assisted=true,speed=0,jump=0,stamin
  return 'clear';
 }
 
-export function strokeOutcome({position,player,kind='clear',target,side=1,speed=0,jump=0,stamina=100,
+export function strokeOutcome({position,player,kind='clear',target,side=1,speed=0,jump=0,stamina=100,bodyLoad=0,
  assisted=true,qualityBonus=0,attackBonus=0,incomingSpeed=0,pressure=0}){
- const grade=gradeContact({position,player,kind,side,speed,jump,stamina,assisted,incomingSpeed});
+ const grade=gradeContact({position,player,kind,side,speed,jump,stamina,assisted,incomingSpeed,bodyLoad});
  const smash=['smash','slicesmash'].includes(kind),kill=kind==='netkill';
  const touch=['net','netcross','drop','slicedrop'].includes(kind);
  const cut=['slicesmash','slicedrop','netcross'].includes(kind);

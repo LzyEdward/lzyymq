@@ -1,19 +1,20 @@
 // The baseline and tramlines are fixed references. Only tilt/zoom for a high
 // clear, keeping both baselines in view, even on the way down.
 const rad = Math.PI / 180;
-export function courtCamera(aspect, lift = 0) {
-  const y = 6.85, z = 12.95;
-  const pitch = 30.2 * rad - lift / 2;
+export function courtCamera(aspect, lift = 0, framing='standard') {
+  const [y,z,angle]=framing==='high'?[8.3,13.8,33.6]:framing==='close'?[6.2,12.3,30]:[6.85,12.95,30.2];
+  const pitch = angle * rad - lift / 2;
   const nearDepth = (z - 7.35) * Math.cos(pitch) + y * Math.sin(pitch);
   const horizontalFit = 2 * Math.atan(3.9 / (nearDepth * Math.max(.3, aspect)));
   return { y, z, pitch, fov: Math.max(46 + lift / rad, horizontalFit / rad) };
 }
 
-export function courtLift(ball, velocity) {
+export function courtLift(ball, velocity,framing='standard') {
   if (!ball || ball.y < 2.7) return 0;
   const ahead = .15;
-  const elevation = Math.atan2(ball.y + Math.max(0, velocity.y) * ahead - 6.85,
-    Math.max(4.9, 12.95 - ball.z - velocity.z * ahead));
+  const view=courtCamera(16/9,0,framing);
+  const elevation = Math.atan2(ball.y + Math.max(0, velocity.y) * ahead - view.y,
+    Math.max(4.9, view.z - ball.z - velocity.z * ahead));
   return Math.min(.68, Math.max(0, elevation + 11 * rad));
 }
 

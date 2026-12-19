@@ -89,6 +89,7 @@ export function attachOnlineRooms(server, {allowedOrigins = [], reconnectMs = RE
     socket.assignRoom = (target, index, member = {token: randomBytes(24).toString('hex'), friendId: socket.friendId}) => {
       room = target;
       socket.room = target;
+      if(room.match)room.match.players[index].inputSeq=-1;
       seatIndex = index;
       member.socket = socket;
       member.expires = null;
@@ -110,6 +111,9 @@ export function attachOnlineRooms(server, {allowedOrigins = [], reconnectMs = RE
       let data;
       try { data = binary ? null : JSON.parse(raw.toString()); } catch { return; }
       if (!data || typeof data !== 'object') return;
+      if(data.type==='ping'&&Number.isFinite(data.sent)){
+        send(socket,{type:'pong',sent:data.sent});return;
+      }
 
       if (friends.receive(socket, data, now)) return;
 
@@ -157,6 +161,11 @@ export function attachOnlineRooms(server, {allowedOrigins = [], reconnectMs = RE
       const match = room.match;
       if (!match || !active(room) || data.round !== room.round || match.phase === 'finished') return;
       if (data.type === 'move') {
+        const player=match.players[seatIndex];
+        if(Number.isSafeInteger(data.seq)&&data.seq>=0){
+          if(data.seq<=(player.inputSeq??-1))return;
+          player.inputSeq=data.seq;
+        }
         match.players[seatIndex].move = readMovement(data);
         room.seats[seatIndex].lastInput = now;
       } else if (data.type === 'jump') {

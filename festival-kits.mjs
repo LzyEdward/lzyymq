@@ -7,7 +7,10 @@ const collection=[
  ['ufo','球场外星人','🛸','脑袋上有飞碟，背着双筒推进器。','ORBIT','51','#8062e6','#202450','#48f6ee',5],
  ['puffer','一碰就膨胀','🐡','鼓成一颗球，身后还有一对小鱼鳍。','PUFF','08','#ff922e','#184763','#ffec94',4],
  ['ramen','加面不加练','🍜','溏心蛋、海苔和一筷子没吃完的面。','NOODLE','01','#f9ebcb','#162b47','#e7353a',6],
- ['cactus','全场带刺','🌵','两侧仙人掌会摇摆，背着一朵花。','CACTUS','77','#5fb944','#14564a','#ffd45e',7]
+ ['cactus','全场带刺','🌵','两侧仙人掌会摇摆，背着一朵花。','CACTUS','77','#5fb944','#14564a','#ffd45e',7],
+ ['trafficCone','正在施工冠军','🚧','头顶反光路锥，背着施工路牌；今天修的是对手的防线。','SLOW','30','#ff7029','#293740','#fff3bd',5],
+ ['washingMachine','全自动洗球机','🫧','透明滚筒里转着袜子，背后还有一盒洗衣液。','RINSE','60','#a3e6e8','#304c71','#ffcf69',6],
+ ['officeGoose','下班大白鹅','🪿','领带会飘，公文包会晃，头顶大鹅替你盯紧球。','OFF','18','#f2ddad','#31496d','#ec6a34',4]
 ];
 export const festivalKits=Object.freeze(collection.map(([id,name,emoji,description,lettering,team,shirt,pants,accent,pattern])=>
  Object.freeze({id,name,emoji,description,lettering,team,shirt,pants,accent,pattern,kit:id,accessory:id,requirement:'free'})));
@@ -69,6 +72,15 @@ export function paintBadge(c,id){
   for(let i=0;i<13;i++)oval(Math.cos(i*.483)*96,Math.sin(i*.483)*96,30,30,light);
   oval(0,0,99,99,light);
   stroke(Array.from({length:96},(_,i)=>[Math.cos(i*.14)*i*.93,Math.sin(i*.14)*i*.93]),'#fb6581',18);
+ }else if(id==='trafficCone'){
+  c.beginPath();c.moveTo(0,-110);c.lineTo(85,95);c.lineTo(-85,95);c.closePath();c.fillStyle=kit.shirt;c.fill();
+  stroke([[-45,0],[45,0]],light,24);stroke([[-65,50],[65,50]],light,24);stroke([[-105,100],[105,100]],ink,20);
+ }else if(id==='washingMachine'){
+  c.fillStyle='#a3e6e8';c.fillRect(-105,-110,210,220);oval(0,25,78,78,ink);oval(0,25,62,62,'#67bbc8');
+  stroke([[-34,3],[12,28],[-12,58]],light,20);oval(64,-78,12,12,gold);
+ }else if(id==='officeGoose'){
+  oval(0,44,85,56,light);stroke([[15,20],[19,-61]],light,39);oval(29,-70,43,33,light);
+  oval(72,-62,34,13,gold);oval(40,-79,7,7,ink);stroke([[2,4],[-8,43],[12,62],[19,18]],kit.accent,14);
  }else if(id==='cactus'){
   stroke([[0,-76],[0,95]],'#83df71',42);
   for(const s of sides)stroke([[0,s*18],[s*67,s*18],[s*67,s*18-60]],'#83df71',32);

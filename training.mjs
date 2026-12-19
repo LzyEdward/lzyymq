@@ -45,8 +45,12 @@ const defense = {
   targets: [[.6, 4.1], [1.15, 4.35], [.8, 4.6], [1.55, 4.65]],
 };
 const corners = { ...receive, name: '四角狙击', hints: ['瞄准发光区域，短球用吊球', '瞄准发光区域，深球用高远球'] };
+const serveReceive={name:'长短发球判断',hints:['短发先上网，5 放网或 6 推后场','偷后场先退到球后，2 高远或 3 吊球'],startZ:3.35,
+ origin:{x:.72,y:1.06,z:-3.25},feedType:'serve',targets:[[.34,2.26],[2.02,2.31],[.62,5.89],[1.85,5.96]]};
+const recovery={name:'四角步伐与回位',hints:['先并步再跨步，稳住拍面后回位','后退到球后，转身击球再回中'],startZ:3.7,
+ origin:{x:.72,y:2.65,z:-4.2},feedType:'clear',targets:[[1.5,5.8],[1.7,5.7],[1.65,1.55],[1.8,1.45]]};
 
-const drills = { receive, net, pounce, attack, duel, defense, corners };
+const drills = { receive, net, pounce, attack, duel, defense, corners,serveReceive,recovery };
 export const TRAINING_NAMES = Object.freeze({
   ...Object.fromEntries(Object.entries(drills).map(([id, drill]) => [id, drill.name])),
   mixed: '随机应变',
@@ -60,24 +64,35 @@ export function trainingRep(mode, index) {
   const [x,z] = drill.targets[Math.floor(index / 2) % drill.targets.length];
   const origin = { ...drill.origin, x: drill.origin.x * side };
   const target = { x: -x * side, z };
-  const options = kind === 'pounce' ? { up: [5.1,5.45,5,5.25][Math.floor(index/2)%4] } : drill.feedType === 'serve' ? { up: 5.4 } : kind === 'defense' ? { speed: 24 + index * 2 } : {};
-  const velocity = solveShot(origin, target, drill.feedType, options);
+  const serveIndex=Math.floor(index/2)%4;
+  const options = kind === 'pounce' ? { up: [5.1,5.45,5,5.25][Math.floor(index/2)%4] } : kind==='serveReceive'?{up:[3.65,3.65,6.5,9.7][serveIndex]}:drill.feedType === 'serve' ? { up: 5.4 } : kind === 'defense' ? { speed: 24 + index * 2 } : {};
+  const feedType=kind==='recovery'&&index>=4?'drop':drill.feedType;
+  const velocity = solveShot(origin, target, feedType, options);
   const goal = kind === 'corners' ? { x: 2.05 * side, z: index % 4 < 2 ? -1.25 : -5.75 } : null;
   const requiredStroke = kind === 'duel' ? (index % 4 < 2 ? 'net' : 'netcross') : null;
   const hint = requiredStroke === 'net' ? '用 5 搓直线，球落在对面网前'
     : requiredStroke === 'netcross' ? '用 7 勾对角，球落在对面网前'
-    : goal ? drill.hints[Number(goal.z < -3)] : drill.hints[Number(index > 2)];
+    : goal ? drill.hints[Number(goal.z < -3)] :kind==='serveReceive'?drill.hints[Number(index>=4)]:kind==='recovery'?drill.hints[Number(index<4)]: drill.hints[Number(index > 2)];
   return {
     kind, name: drill.name, hint, origin, target, velocity, goal, requiredStroke,
-    feedType: drill.feedType, startZ: drill.startZ,
+    feedType, startZ: drill.startZ,
   };
 }
 
-export function gradeTrainingRep(kind, { shot, landing, outcome, missed, rep }) {
+export function gradeTrainingRep(kind, { shot, landing, outcome, missed, rep,recovered=false }) {
   if (!shot) return { success: false, reason: missed ? '挥空了 · 再靠近一步' : '漏接 · 试试提前按下击球键' };
   if (outcome === 'net') return { success: false, reason: '下网 · 提高击球点' };
   if (!landing || landing.z >= 0 || !landingCall(landing).inside) {
     return { success: false, reason: '落点出界 · 留一点边线余量' };
+  }
+  if(kind==='recovery'){
+    const stable=(shot.quality??0)>=.65,moved=shot.contact&&Math.hypot(shot.contact.x,shot.contact.z-rep.startZ)>.8;
+    return {success:Boolean(stable&&moved&&recovered),reason:!moved?'先移动到来球后方再击球':!stable?'已经接到 · 先制动再出拍，减少失衡':!recovered?'击球到位 · 出球后记得向准备位置回动':'到位击球并完成回位'};
+  }
+  if(kind==='serveReceive'){
+    const deep=rep.target.z>4.5;
+    const suitable=deep?['clear','drop','slicedrop','smash','slicesmash'].includes(shot.type):['net','netcross','push','lift','drive'].includes(shot.type);
+    return {success:suitable,reason:suitable?(deep?'判断正确 · 后撤处理长发球':'判断正确 · 上网处理短发球'):(deep?'长发球先退到球后，试试高远或吊球':'短发球先上网，试试放网或推后场')};
   }
   if (kind === 'pounce') {
     const success = shot.type === 'netkill' && shot.launchY < 0;

@@ -4,73 +4,81 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
   <meta name="theme-color" content="#fbf5e7">
-<title>来拍！· 羽毛球俱乐部 | LZYYMQ 7.75.0</title>
+<title>来拍！· 羽毛球俱乐部 | LZYYMQ 8.0.0</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
   <script type="importmap">
     {"imports":{
-      "./court-palette.mjs":"./court-palette.mjs?v=7.75.0",
-      "./game.js":"./game.js?v=7.75.0",
-      "./technique-panel.mjs":"./technique-panel.mjs?v=7.75.0",
-      "./racket-catalog.mjs":"./racket-catalog.mjs?v=7.75.0",
-      "./racket-finish.mjs":"./racket-finish.mjs?v=7.75.0",
-      "./racket-model.mjs":"./racket-model.mjs?v=7.75.0",
-      "./woven-strings.mjs":"./woven-strings.mjs?v=7.75.0",
-      "./racket-gallery.mjs":"./racket-gallery.mjs?v=7.75.0",
-      "./competition.mjs":"./competition.mjs?v=7.75.0",
-      "./stand-audio.mjs":"./stand-audio.mjs?v=7.75.0",
-      "./spectator-head.mjs":"./spectator-head.mjs?v=7.75.0",
-      "./footwork.mjs":"./footwork.mjs?v=7.75.0",
-      "./training.mjs":"./training.mjs?v=7.75.0",
-      "./controls.mjs":"./controls.mjs?v=7.75.0",
-      "./physics.mjs":"./physics.mjs?v=7.75.0",
-      "./motion.mjs":"./motion.mjs?v=7.75.0",
-      "./opponent-ai.mjs":"./opponent-ai.mjs?v=7.75.0",
-      "./match-mind.mjs":"./match-mind.mjs?v=7.75.0",
-      "./tracking.mjs":"./tracking.mjs?v=7.75.0",
-      "./tactics.mjs":"./tactics.mjs?v=7.75.0",
-      "./hand-pose.mjs":"./hand-pose.mjs?v=7.75.0",
-      "./player-arm.mjs":"./player-arm.mjs?v=7.75.0",
-      "./viewmodel.mjs":"./viewmodel.mjs?v=7.75.0",
-      "./arena-bowl.mjs":"./arena-bowl.mjs?v=7.75.0",
-      "./hall-details.mjs":"./hall-details.mjs?v=7.75.0",
-      "./player-cosmetics.mjs":"./player-cosmetics.mjs?v=7.75.0",
-      "./school-uniform.mjs":"./school-uniform.mjs?v=7.75.0",
-      "./match-kit.mjs":"./match-kit.mjs?v=7.75.0",
-      "./court-net.mjs":"./court-net.mjs?v=7.75.0",
-      "./online-client.mjs":"./online-client.mjs?v=7.75.0",
-      "./online-match.mjs":"./online-match.mjs?v=7.75.0",
-      "./gameplay.mjs":"./gameplay.mjs?v=7.75.0",
-      "./interaction.mjs":"./interaction.mjs?v=7.75.0",
-      "./tournament.mjs":"./tournament.mjs?v=7.75.0",
-      "./studio.mjs":"./studio.mjs?v=7.75.0",
-      "./courtside.mjs":"./courtside.mjs?v=7.75.0",
-      "./festival-kits.mjs":"./festival-kits.mjs?v=7.75.0",
-      "./festival-models.mjs":"./festival-models.mjs?v=7.75.0",
-      "./sculpt.mjs":"./sculpt.mjs?v=7.75.0",
-      "./centre-court.mjs":"./centre-court.mjs?v=7.75.0",
-      "./rally-play.mjs":"./rally-play.mjs?v=7.75.0",
-      "./portrait-head.mjs":"./portrait-head.mjs?v=7.75.0",
-      "./athlete-real.mjs":"./athlete-real.mjs?v=7.75.0"
+      "./player-movement.mjs":"./player-movement.mjs?v=8.0.0",
+      "./movement-panel.mjs":"./movement-panel.mjs?v=8.0.0",
+      "./network-sync.mjs":"./network-sync.mjs?v=8.0.0",
+      "./rally-replay.mjs":"./rally-replay.mjs?v=8.0.0",
+      "./rally-strategy.mjs":"./rally-strategy.mjs?v=8.0.0",
+      "./serve-play.mjs":"./serve-play.mjs?v=8.0.0",
+      "./crowd-behavior.mjs":"./crowd-behavior.mjs?v=8.0.0",
+      "./court-palette.mjs":"./court-palette.mjs?v=8.0.0",
+      "./game.js":"./game.js?v=8.0.0",
+      "./technique-panel.mjs":"./technique-panel.mjs?v=8.0.0",
+      "./racket-catalog.mjs":"./racket-catalog.mjs?v=8.0.0",
+      "./racket-finish.mjs":"./racket-finish.mjs?v=8.0.0",
+      "./racket-model.mjs":"./racket-model.mjs?v=8.0.0",
+      "./woven-strings.mjs":"./woven-strings.mjs?v=8.0.0",
+      "./racket-gallery.mjs":"./racket-gallery.mjs?v=8.0.0",
+      "./competition.mjs":"./competition.mjs?v=8.0.0",
+      "./stand-audio.mjs":"./stand-audio.mjs?v=8.0.0",
+      "./spectator-head.mjs":"./spectator-head.mjs?v=8.0.0",
+      "./footwork.mjs":"./footwork.mjs?v=8.0.0",
+      "./training.mjs":"./training.mjs?v=8.0.0",
+      "./controls.mjs":"./controls.mjs?v=8.0.0",
+      "./physics.mjs":"./physics.mjs?v=8.0.0",
+      "./motion.mjs":"./motion.mjs?v=8.0.0",
+      "./opponent-ai.mjs":"./opponent-ai.mjs?v=8.0.0",
+      "./match-mind.mjs":"./match-mind.mjs?v=8.0.0",
+      "./tracking.mjs":"./tracking.mjs?v=8.0.0",
+      "./tactics.mjs":"./tactics.mjs?v=8.0.0",
+      "./hand-pose.mjs":"./hand-pose.mjs?v=8.0.0",
+      "./player-arm.mjs":"./player-arm.mjs?v=8.0.0",
+      "./viewmodel.mjs":"./viewmodel.mjs?v=8.0.0",
+      "./arena-bowl.mjs":"./arena-bowl.mjs?v=8.0.0",
+      "./hall-details.mjs":"./hall-details.mjs?v=8.0.0",
+      "./player-cosmetics.mjs":"./player-cosmetics.mjs?v=8.0.0",
+      "./school-uniform.mjs":"./school-uniform.mjs?v=8.0.0",
+      "./match-kit.mjs":"./match-kit.mjs?v=8.0.0",
+      "./court-net.mjs":"./court-net.mjs?v=8.0.0",
+      "./online-client.mjs":"./online-client.mjs?v=8.0.0",
+      "./online-match.mjs":"./online-match.mjs?v=8.0.0",
+      "./gameplay.mjs":"./gameplay.mjs?v=8.0.0",
+      "./interaction.mjs":"./interaction.mjs?v=8.0.0",
+      "./tournament.mjs":"./tournament.mjs?v=8.0.0",
+      "./studio.mjs":"./studio.mjs?v=8.0.0",
+      "./courtside.mjs":"./courtside.mjs?v=8.0.0",
+      "./festival-kits.mjs":"./festival-kits.mjs?v=8.0.0",
+      "./festival-models.mjs":"./festival-models.mjs?v=8.0.0",
+      "./sculpt.mjs":"./sculpt.mjs?v=8.0.0",
+      "./centre-court.mjs":"./centre-court.mjs?v=8.0.0",
+      "./rally-play.mjs":"./rally-play.mjs?v=8.0.0",
+      "./portrait-head.mjs":"./portrait-head.mjs?v=8.0.0",
+      "./athlete-real.mjs":"./athlete-real.mjs?v=8.0.0"
     }}
   </script>
   <link rel="modulepreload" href="./vendor/three/build/three.core.js">
   <link rel="modulepreload" href="./vendor/three/build/three.module.js">
   <link rel="modulepreload" href="./assets/athlete-data.mjs">
-  <link rel="modulepreload" href="./athlete-real.mjs?v=7.75.0">
-  <link rel="modulepreload" href="./viewmodel.mjs?v=7.75.0">
-  <link rel="modulepreload" href="./game.js?v=7.75.0">
-  <link rel="stylesheet" href="./style.css?v=7.75.0">
-  <link rel="stylesheet" href="./competition.css?v=7.75.0">
-  <link rel="stylesheet" href="./interaction.css?v=7.75.0">
-  <link rel="stylesheet" href="./aiming.css?v=7.75.0">
+  <link rel="modulepreload" href="./athlete-real.mjs?v=8.0.0">
+  <link rel="modulepreload" href="./viewmodel.mjs?v=8.0.0">
+  <link rel="modulepreload" href="./game.js?v=8.0.0">
+  <link rel="stylesheet" href="./style.css?v=8.0.0">
+  <link rel="stylesheet" href="./competition.css?v=8.0.0">
+  <link rel="stylesheet" href="./interaction.css?v=8.0.0">
+  <link rel="stylesheet" href="./aiming.css?v=8.0.0">
   <link rel="stylesheet" href="./eagle-eye.css">
-  <link rel="stylesheet" href="./home.css?v=7.75.0">
-  <link rel="stylesheet" href="./online.css?v=7.75.0">
-  <link rel="stylesheet" href="./match-court.css?v=7.75.0">
-  <link rel="stylesheet" href="./racket-gallery.css?v=7.75.0">
-  <link rel="stylesheet" href="./technique.css?v=7.75.0">
+  <link rel="stylesheet" href="./match-upgrade.css?v=8.0.0">
+  <link rel="stylesheet" href="./home.css?v=8.0.0">
+  <link rel="stylesheet" href="./online.css?v=8.0.0">
+  <link rel="stylesheet" href="./match-court.css?v=8.0.0">
+  <link rel="stylesheet" href="./racket-gallery.css?v=8.0.0">
+  <link rel="stylesheet" href="./technique.css?v=8.0.0">
   <link rel="stylesheet" href="./tactics.css">
-  <link rel="stylesheet" href="./studio.css?v=7.75.0">
+  <link rel="stylesheet" href="./studio.css?v=8.0.0">
 </head>
 <body>
   <canvas id="court" aria-label="全场转播、第一人称与肩后视角的三维羽毛球场" tabindex="0"></canvas>
@@ -113,6 +121,8 @@
     <header><h2 id="match-options-title">比赛设置</h2><button data-home-close aria-label="关闭">×</button></header>
     <div class="form-grid"><label>对手<select id="opponent-star"><option value="random" selected>知名球星随机</option></select></label><label>难度<select id="difficulty"><option value="auto" selected>球星巅峰 · 随对手</option><option value="easy">中羽参考 1 级 · 入门</option><option value="normal">中羽参考 2 级 · 基础</option><option value="hard">中羽参考 3 级 · 球会</option><option value="expert">中羽参考 4 级 · 熟练</option><option value="master">中羽参考 5 级 · 进阶</option><option value="elite">中羽参考 6 级 · 系统训练</option><option value="advanced">中羽参考 7 级 · 高水平竞技</option><option value="pro">中羽参考 8 级 · 专业风格</option><option value="national">中羽参考 9 级 · 高水平专业</option><option value="legend">中羽参考 10 级 · 顶尖竞技 / 主动压制</option></select></label><label>分制<select id="match-points"><option value="11">11 分 · 快速比赛</option><option value="21">21 分 · 完整单局</option><option value="5">闪电赛 · 先到 5</option><option value="7">抢七 · 先到 7</option><option value="placement">落点抢七 · 技巧球加分</option></select></label><label>视角<select id="camera-mode-home" data-camera-mode><option value="court">转播视角 · 全场</option><option value="third">第三人称 · 肩后近景</option><option value="first">第一人称 · 沉浸击球</option></select></label><label>操作方式<select id="control-scheme"><option value="manual" selected>手动跑位 · WASD</option><option value="assisted">辅助跑位 · 可手动接管</option><option value="tracking">跟球辅助 · 可选</option></select></label></div>
     <div class="run-speed" data-run-speed="home"></div>
+    <div data-movement-settings="home"></div>
+    <div class="serve-options"><label>发球方式 <select data-serve-setting="style" aria-label="发球方式"></select></label><label>发球落点 <select data-serve-setting="placement" aria-label="发球落点"></select></label><label>转播机位 <select data-court-framing aria-label="转播机位"><option value="standard">标准机位</option><option value="high">高机位 · 观察深浅</option><option value="close">近场机位</option></select></label></div>
     <div class="setting-row"><label for="court-palette-home">球场颜色 <small>保留地胶纹理与白线</small></label><select id="court-palette-home" data-court-palette></select></div>
         <p id="match-format-description"></p><p id="character-preview"></p><p id="difficulty-detail"></p><button class="sheet-done" data-home-close>完成</button>
   </dialog>
@@ -163,8 +173,9 @@
     <div class="showroom-actions"><button id="pose-idle" class="active">准备</button><button id="pose-run">步法</button><button id="pose-swing">挥拍</button><button id="pose-lunge">跨步</button><button id="pose-pounce">扑球</button><button id="pose-smash">跳杀</button><button id="pose-cheer">庆祝</button></div>
     <button id="showroom-close">返回首页 ↗</button>
   </div>
+  <div id="network-readout" hidden role="status" aria-live="off"></div>
   <div id="hud" class="hidden">
-    <div id="rally-strip" aria-hidden="true"><div id="rally-numbers"></div><div id="stroke-info"></div><div id="rally-options" hidden></div><i><span id="energy-rule"></span></i></div>
+    <div id="rally-strip" aria-hidden="true"><div id="rally-numbers"></div><div id="stroke-info"></div><div id="burst-status"><span>爆发 <b id="burst-number">100%</b></span><meter id="burst-value" min="0" max="100" value="100" aria-label="短时爆发储备"></meter></div><div id="rally-options" hidden></div><i><span id="energy-rule"></span></i></div>
     <div id="court-tips"></div>
     <div class="scoreboard"><div class="score-person"><span class="score-dot player-dot"></span><span id="player-online-avatar" class="friend-avatar online-score-avatar" aria-hidden="true"></span><span id="player-score-name">林楠</span><b id="player-score">00</b></div><div class="score-mid"><span id="game-mode">单打比赛</span><small id="score-status">11 分制</small></div><div class="score-person"><b id="opponent-score">00</b><span id="opponent-score-name">对手</span><span id="opponent-online-avatar" class="friend-avatar online-score-avatar" aria-hidden="true"></span><span class="score-dot opponent-dot"></span></div></div>
     <button id="focus-btn" class="focus-button" aria-label="显示或收起击球操作" aria-pressed="false">击球操作 <kbd>H</kbd></button>
@@ -176,7 +187,7 @@
     <div id="tactics"><span class="tactics-label">落点战术板 <b id="depth-label">高远 · 深区</b></span><button id="court-aim" aria-label="点击战术板选择回球落点"><svg viewBox="0 0 100 170" aria-hidden="true"><rect x="3" y="3" width="94" height="164" rx="1"/><path d="M3 85h94M10 3v164M90 3v164M3 60h94M3 110h94M50 3v57M50 110v57"/></svg><i id="map-player" class="map-dot player"></i><i id="map-bot" class="map-dot bot"></i><i id="map-ball" class="map-dot ball"></i><i id="map-aim" class="map-dot aim"></i><i id="map-target" class="map-dot target hidden"></i></button><small>点击上半场选落点 · 鼠标上下控深浅</small></div>
     <div id="action-tools"><button id="dash-btn">突进救球 <kbd>R / Ctrl</kbd><i id="dash-ready"></i></button><label>球速 <select id="pace"><option value="0.8">慢速 80%</option><option value="1" selected>标准 100%</option><option value="1.2">高速 120%</option></select></label></div>
     <div id="shuttle-indicator" class="hidden"><i aria-hidden="true"></i><b aria-hidden="true">◆</b> <span>来球</span></div>
-    <div id="point-toast" class="point-toast hidden"><span id="point-reason"></span><strong id="point-title"></strong><small id="point-subtitle"></small><button id="eagle-point-review" class="hidden">鹰眼回放 <kbd>B</kbd></button></div>
+    <div id="point-toast" class="point-toast hidden"><span id="point-reason"></span><strong id="point-title"></strong><small id="point-subtitle"></small><button type="button" data-rally-replay disabled>战术回放</button><button id="eagle-point-review" class="hidden">鹰眼回放 <kbd>B</kbd></button></div>
     <div id="hit-feedback"><strong></strong><span></span></div>
     <div id="serve-hint" class="serve-hint"><span class="key" id="serve-key">左键</span><span><b id="serve-copy">低手发球 · G 切换高远发球</b></span><button type="button" id="switch-serve" hidden>改发高远</button></div>
     <p id="training-hud" class="hidden" role="status"></p>
@@ -200,11 +211,15 @@
       <button type="button" data-training="mixed"><b>随机应变</b><span>混合练习</span></button>
       <button type="button" data-training="duel"><b>网前斗法</b><span>搓直线与勾对角轮换</span></button>
       <button type="button" data-training="defense"><b>连续防杀</b><span>两侧快速来球，挡网或挑后场</span></button>
+      <button type="button" data-training="serveReceive"><b>长短发球判断</b><span>分辨贴网短发与偷后场</span></button>
+      <button type="button" data-training="recovery"><b>四角步伐与回位</b><span>移动到位，制动后击球</span></button>
       <button type="button" data-training="corners"><b>四角狙击</b><span>命中发光的前后场目标</span></button>
     </div>
   </dialog>
   <div id="pause-overlay" class="overlay hidden"><div class="modal pause-modal"><span class="eyebrow">TAKE A BREATH</span><h2 id="pause-title">休息一下。</h2><p id="pause-description">调整呼吸，下一拍依然精彩。</p>
     <div class="run-speed" data-run-speed="pause"></div>
+    <div data-movement-settings="pause"></div>
+    <div class="serve-options"><label>发球方式 <select data-serve-setting="style" aria-label="发球方式"></select></label><label>发球落点 <select data-serve-setting="placement" aria-label="发球落点"></select></label><label>转播机位 <select data-court-framing aria-label="转播机位"><option value="standard">标准机位</option><option value="high">高机位 · 观察深浅</option><option value="close">近场机位</option></select></label><button type="button" data-rally-replay disabled>上一分战术回放</button></div>
     <section id="match-result" class="hidden" aria-labelledby="result-outcome">
       <header class="result-heading">
         <span id="result-cup-label"></span>

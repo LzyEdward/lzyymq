@@ -31,6 +31,7 @@ export function sculpt(T, parent, name, position=[0,0,0], material) {
   part(new T.TubeGeometry(path,n,r,7,false),c,[0,0,0]);
  }
  function finish(){
+  if(!indices.length){const empty=new T.Group();empty.name=name;empty.position.fromArray(position);parent.add(empty);return empty;}
   const g=new T.BufferGeometry();
   for(const [key,values] of [['position',xyz],['normal',normal],['color',rgb]])g.setAttribute(key,new T.Float32BufferAttribute(values,3));
   g.setIndex(indices);g.computeBoundingSphere();

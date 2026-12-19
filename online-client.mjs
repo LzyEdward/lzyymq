@@ -1,3 +1,4 @@
+import {NetworkQuality} from './network-sync.mjs';
 const SESSION_KEY = 'feather-court-online-v1';
 const validCode = code => /^[A-Z2-9]{6}$/.test(code);
 const validFriendId = id => /^[A-Z2-9]{8}$/.test(id);
@@ -51,7 +52,8 @@ async function prepareAvatar(file) {
   } finally { bitmap.close(); }
 }
 
-export function createOnlineLobby({onMatch, onStatus, onExit}) {
+export function createOnlineLobby({onMatch, onStatus, onExit,onNetwork=()=>{}}) {
+  const network=new NetworkQuality();let heartbeat=null,inputSequence=0;
   const dialog = document.querySelector('#online-dialog');
   const find = name => dialog.querySelector('#online-' + name);
   const code = find('code'), server = find('server'), status = find('status'), ready = find('ready');
@@ -209,6 +211,9 @@ export function createOnlineLobby({onMatch, onStatus, onExit}) {
     peer.addEventListener('open', () => {
       if (socket !== peer) return;
       clearTimeout(deadline);
+      clearInterval(heartbeat);network.reset();
+      const ping=()=>{if(socket===peer)send({type:'ping',sent:performance.now()});};
+      ping();heartbeat=setInterval(ping,2000);
       send({type: 'friendsConnect', ...readSaved('localStorage', key)});
       if (pending) { send(pending); pending = null; }
     });
@@ -217,6 +222,9 @@ export function createOnlineLobby({onMatch, onStatus, onExit}) {
       let data;
       try { data = JSON.parse(event.data); } catch { return; }
       if (!data || typeof data !== 'object') return;
+      if(data.type==='pong'){
+        network.pong(data.sent,performance.now());onNetwork(network);return;
+      }
       if (data.type === 'friendsIdentity') {
         identity = {id: data.id, token: data.token};
         save('localStorage', key, identity);
@@ -236,6 +244,7 @@ export function createOnlineLobby({onMatch, onStatus, onExit}) {
         save('sessionStorage', SESSION_KEY, session);
         update();
       } else if (data.type === 'snapshot' && room && data.round === room.round) {
+        network.arrival(performance.now());onNetwork(network);
         const previous = snapshot;
         const newRound = data.round !== round;
         snapshot = data.match;
@@ -252,6 +261,7 @@ export function createOnlineLobby({onMatch, onStatus, onExit}) {
     peer.addEventListener('close', () => {
       clearTimeout(deadline);
       if (socket !== peer) return;
+      clearInterval(heartbeat);heartbeat=null;
       const wasOnline = Boolean(identity);
       socket = null;
       connected = false;
@@ -350,6 +360,6 @@ export function createOnlineLobby({onMatch, onStatus, onExit}) {
     save('sessionStorage', SESSION_KEY, null);
     if (code.value) open();
   }
-  return {dialog, open, move: input => send({type: 'move', round, ...input}),
+  return {dialog, open, move: input => send({type: 'move', round, ...input,seq:++inputSequence}),
     hit: input => send({type: 'hit', round, ...input}), jump: () => send({type: 'jump', round}), dash: () => send({type: 'dash', round})};
 }

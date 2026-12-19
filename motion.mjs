@@ -1,4 +1,5 @@
 import {strokeTiming} from './controls.mjs';
+import {movementResponse} from './player-movement.mjs';
 // Seconds and camera-local metres. Motion never slows the simulation.
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const smooth=t=>t*t*(3-2*t);
@@ -120,11 +121,10 @@ export function swingPose({elapsed=0,kind='clear',contact=null,contactTime=.095,
  return idle;
 }
 
-export function moveVelocity(current,desired,dt){
+export function moveVelocity(current,desired,dt,settings){
  // Respond to a tap within the first simulation tick. Brake faster than
  // the initial push so releasing one arrow during a cut sheds the old axis.
- const reversal=current*desired<0,rate=desired===0?69:reversal?78:49;
- return current+(desired-current)*(1-Math.exp(-rate*Math.max(0,dt)));
+ return movementResponse(current,desired,dt,settings??{acceleration:1,braking:1,turn:1,assistance:1});
 }
 
 // Small vestibular motion with a trace of body weight. The camera itself is

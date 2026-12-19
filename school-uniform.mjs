@@ -81,10 +81,15 @@ export function schoolPolo(T,texture,weave){
     }
     float seam=1.-smoothstep(.001,.0026,abs(y-1.476+.21*ax));
     diffuseColor.rgb*=1.-.18*seam*smoothstep(.085,.136,ax)-.13*(1.-smoothstep(.001,.0025,abs(y-.962)));
+    float thread=(1.-smoothstep(.0005,.0015,abs(ax-.154)))*smoothstep(.92,.96,y)*(1.-smoothstep(1.28,1.32,y))*(1.-smoothstep(.07,.1,abs(z)));
+    float stitchDash=smoothstep(.25,.4,sin(y*1600.));
+    diffuseColor.rgb=mix(diffuseColor.rgb,whiteTrim,thread*.14*stitchDash);
+    float underarm=smoothstep(.13,.21,ax)*(1.-smoothstep(.23,.29,ax))*(1.-smoothstep(.02,.065,abs(y-1.275)));
+    diffuseColor.rgb*=1.-.065*underarm;
     float ripples=sin(y*89.+vPolo.x*36.+sin(y*21.))*sin(y*35.+z*18.);
     diffuseColor.rgb*=1.+.052*ripples*(1.-smoothstep(1.12,1.39,y));
    `);
- };m.customProgramCacheKey=()=> 'shenzhen-tailored-2';return m;
+ };m.customProgramCacheKey=()=> 'shenzhen-tailored-3';return m;
 }
 
 export function schoolTrousers(T,weave){
@@ -100,8 +105,13 @@ export function schoolTrousers(T,weave){
     float piping=1.-smoothstep(.002,.003,abs(z+.024));
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.88,.93,.98),outer*max(stripe,piping*.84));
     diffuseColor.rgb*=1.-.13*(1.-smoothstep(.001,.003,abs(y-.119)));
+    float knee=exp(-pow((y-.49)/.075,2.));
+    float ankle=exp(-pow((y-.16)/.036,2.));
+    float fold=sin(y*165.+vPants.x*42.)*(.032*knee+.024*ankle);
+    float pocket=(1.-smoothstep(.001,.003,abs(z-(.045-(y-.76)*.32))))*smoothstep(.75,.78,y)*(1.-smoothstep(.87,.90,y))*outer;
+    diffuseColor.rgb*=1.+fold-.11*pocket;
    `);
- };m.customProgramCacheKey=()=> 'shenzhen-track-piping-2';return m;
+ };m.customProgramCacheKey=()=> 'shenzhen-track-piping-3';return m;
 }
 
 // Folded, double-sided polo collar. Sample the finished shirt to follow its

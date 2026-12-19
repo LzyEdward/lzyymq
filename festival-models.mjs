@@ -154,6 +154,48 @@ export function makeFestivalOutfit(T,athlete,hat,id){
   for(const s of sides)h.rod('#9c341d',[.028,.105,-.05],[.146+s*.027,.328,-.106],.004,.008);
   for(let i=0;i<15;i++)h.ring(leaf,[Math.sin(i*2)*.1,.12,.09*Math.cos(i*5)],.011,.003,[1.45,.1*i,0]);
   pack.ball(milk,[0,0,-.057],[.106,.121,.037]);pack.ball(yellow,[0,.006,-.089],[.069,.071,.023]);
+ }else if(id==='trafficCone'){
+  h.box('#303742',[0,.015,0],[.33,.035,.31],[0,.13,0]);
+  h.cone('#ff7426',[0,.166,0],.027,.133,.29,undefined,32);
+  for(const [y,r] of [[.11,.104],[.23,.060]])h.cone('#fff7d9',[0,y,0],r-.014,r+.014,.047,undefined,32);
+  h.ring('#c53b17',[0,.025,0],.128,.009);
+  const sign=form(back,'road sign',[0,.054,-.04]);
+  sign.box('#293944',[0,0,0],[.25,.23,.035],[0,0,.12]);
+  sign.box('#ffd15e',[0,0,-.02],[.225,.205,.008],[0,0,.12]);
+  for(let i=-1;i<=1;i++)sign.box(ink,[i*.06,0,-.028],[.024,.19,.006],[0,0,-.5]);
+  const board=sign.finish();motions.push((beat,kick,t)=>board.rotation.z=.07*Math.sin(t*2)+beat*.08+kick*.13);
+ }else if(id==='washingMachine'){
+  h.box('#bdeff0',[0,.071,-.005],[.278,.211,.248]);
+  h.box('#f5ffed',[0,.16,.011],[.282,.052,.252]);
+  h.ball('#ffcc63',[.086,.167,.144],[.016,.016,.012]);
+  for(let i=0;i<3;i++)h.box('#438699',[-.083+i*.033,.169,.145],[.019,.009,.005]);
+  h.cone('#325169',[0,.058,.127],.089,.089,.012,[Math.PI/2,0,0],32);
+  h.ring('#e7f7f3',[0,.058,.139],.087,.013,[0,0,0]);
+  const drum=form(hood,'spinning drum',[0,.058,.147]);
+  drum.ball('#6bc7d5',[0,0,0],[.073,.073,.008],undefined,24);
+  for(const s of sides){drum.box(s>0?'#fff8e1':'#ffbf72',[s*.025,s*.027,.009],[.026,.048,.008],[0,0,s*.5]);drum.ball(s>0?'#fff8e1':'#ffbf72',[s*.035,s*.008,.009],[.022,.013,.009]);}
+  const washing=drum.finish();motions.push((beat,kick,t)=>washing.rotation.z=t*2.1+kick*.6);
+  const glass=new T.Mesh(new T.CircleGeometry(.076,32),new T.MeshPhysicalMaterial({color:'#b1e5ed',transparent:true,opacity:.18,roughness:.15,metalness:.15,depthWrite:false}));
+  glass.name='washingMachine · drum glass';glass.position.set(0,.058,.167);hood.add(glass);
+  pack.box('#f1f8e7',[0,0,-.048],[.18,.20,.075]);pack.box('#ffcb74',[0,-.006,-.091],[.133,.133,.009]);
+  pack.ring('#72b8c2',[0,.115,-.04],.035,.01,[0,0,0]);
+ }else if(id==='officeGoose'){
+  cap('#f3ecd9','#c2d7d5');
+  h.ball(milk,[0,.133,-.026],[.088,.072,.103]);
+  h.curve(milk,[[0,.132,.014],[0,.211,.033],[.008,.255,.064]],.037);
+  h.ball(milk,[.008,.267,.077],[.058,.047,.06]);
+  h.ball('#ffb749',[.01,.256,.137],[.043,.016,.047]);
+  for(const s of sides){eye(h,s*.037,.281,.107,.009);h.ball('#fffef2',[s*.071,.143,-.025],[.03,.02,.068],[0,s*.3,s*.2]);}
+  const tie=form(back,'loose tie',[0,.17,.30]);
+  tie.box('#e56b38',[0,0,0],[.028,.07,.017],[.1,0,.18]);tie.cone('#e56b38',[0,-.065,0],.017,.026,.085,[0,0,.12],4);
+  const ribbon=tie.finish();motions.push((beat,kick,t)=>ribbon.rotation.set(.1+beat*.24,.12*Math.sin(t*3),.1+kick*.3));
+  const bag=form(pelvis,'briefcase',[.21,-.084,-.04]);
+  bag.box('#614536',[0,-.038,0],[.16,.124,.065]);bag.ring('#b68b57',[0,.037,0],.027,.007,[0,0,0]);bag.box('#ddbe76',[0,-.034,.035],[.018,.018,.006]);
+  const briefcase=bag.finish();motions.push((beat,kick,t)=>briefcase.rotation.set(beat*.25,.04*Math.sin(t*2),beat*.12));
+  pack.box('#48566a',[0,.005,-.027],[.13,.17,.025]);
+  pack.box('#fff9e8',[0,.002,-.043],[.107,.139,.006]);
+  pack.box('#b9c9ca',[0,.085,-.043],[.052,.025,.016]);
+  for(let i=0;i<3;i++)pack.box('#8faaa4',[0,.035-i*.025,-.048],[.074,.004,.004]);
  }else if(id==='cactus'){
   cap('#6ab537','#ffd055');
   for(let i=-3;i<=3;i++)h.curve('#a1db4a',[[i*.031,.005,.141-i*i*.005],[i*.03,.089,.093-i*i*.006],[i*.014,.134,-.006],[i*.033,.041,-.14+i*i*.006]],.005);

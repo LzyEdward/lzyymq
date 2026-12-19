@@ -7,6 +7,13 @@ import {advance,COURT,predict,solveShot} from '../physics.mjs';
 
 const level=key=>OPPONENT_LEVELS[key];
 
+test('beginner low-ball stances remain inside their own racket reach',()=>{
+ for(const key of ['easy','normal','hard','legend']){
+  const ai=level(key),ball={x:.6,y:1.15,z:-1.8},feet=opponentStance(ball,ai);
+  assert.ok(Math.hypot(ball.x-feet.x,ball.z-feet.z)<ai.reach*(.61+ai.netSkill*.17));
+ }
+});
+
 test('Mysterious Mickey has stronger court coverage and technique than peak Lin Dan',()=>{
  const mickey=peakMickey(level('legend'),'mysteriousMickey');
  assert.equal(mickey.boss,true);assert.equal(mickey.mickeyBoss,true);assert.equal(mickey.tier,11);

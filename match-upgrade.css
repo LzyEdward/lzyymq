@@ -1,0 +1,25 @@
+.movement-details{padding:12px 0;border-top:1px solid #b6baaf55;color:inherit;font-size:13px}
+.movement-details summary{cursor:pointer;font-weight:700;padding:3px 0}
+.movement-details p,.movement-details>small{font-size:11px;line-height:1.6;opacity:.75}
+.movement-presets{display:flex;gap:8px;margin:10px 0}
+.movement-presets button{font:inherit;border:1px solid #8a998255;background:#ecf4dd;color:#253e34;border-radius:8px;padding:6px 12px;cursor:pointer}
+.movement-setting{display:grid;grid-template-columns:minmax(115px,1fr) minmax(80px,1.3fr) 43px;align-items:center;gap:10px;margin:12px 0}
+.movement-setting small{display:block;font-size:10px;opacity:.65;margin-top:3px}
+.movement-setting input{width:100%;accent-color:#467a4b}
+.movement-setting output{font-size:12px;text-align:right;font-variant-numeric:tabular-nums}
+#burst-status{font-size:11px;white-space:nowrap;color:#ccebd5;display:flex;gap:8px;align-items:center}
+#burst-status meter{width:65px;height:8px;accent-color:#8bd9be}
+.serve-options{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0;font-size:12px}
+.serve-options select{font:inherit;padding:6px;border:1px solid #8b9c9355;border-radius:6px;background:transparent;color:inherit}
+#network-readout{position:fixed;right:22px;top:111px;z-index:8;font-size:11px;color:#d9f2df;background:#152b2bcb;padding:7px 10px;border:1px solid #82958a44;border-radius:7px;pointer-events:none}
+#network-readout[data-quality=poor]{color:#ffcaa0}
+#network-readout[hidden]{display:none}
+@media(max-width:600px){.movement-setting{grid-template-columns:110px minmax(60px,1fr) 38px;gap:6px}#network-readout{right:10px;top:94px}.movement-details{font-size:12px}}
+.rally-replay{width:min(640px,95vw);max-height:94dvh;overflow:auto;padding:22px;border:1px solid #789a7b;border-radius:18px;background:#f8f5e9;color:#203b35;box-shadow:0 25px 100px #0008}
+.rally-replay::backdrop{background:#061d24c9}
+.rally-replay header{display:flex;justify-content:space-between;align-items:center;gap:16px}.rally-replay h2{margin:5px 0;font-size:21px}.rally-replay header small{font-size:11px;color:#5f766b}.rally-replay header>button{font-size:28px;background:none;border:0;color:inherit;cursor:pointer}
+.rally-replay canvas{display:block;width:min(100%,360px);height:auto;margin:14px auto;border-radius:10px}
+.replay-controls{display:flex;align-items:center;gap:10px;font-size:12px}.replay-controls input{min-width:40px;flex:1;accent-color:#3c7654}.replay-controls output{font-variant-numeric:tabular-nums;white-space:nowrap}.replay-controls button,.replay-controls select,.replay-events button{font:inherit;border:1px solid #8aa08c77;background:#e4ecd7;border-radius:7px;padding:6px 9px;color:#234838;cursor:pointer}
+.replay-contact{min-height:19px;font-size:13px;font-weight:700}.replay-explanation{font-size:12px;line-height:1.7;margin:10px 0}.replay-events{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px}.replay-events button{font-size:11px}.replay-legend{font-size:11px;line-height:1.7;color:#586f61}
+[data-rally-replay]{font:inherit;color:inherit;background:#cbddb044;border:1px solid #91aa7a66;border-radius:7px;padding:7px 12px;cursor:pointer}[data-rally-replay]:disabled{opacity:.4;cursor:default}
+@media(max-width:450px){.rally-replay{padding:14px}.rally-replay canvas{max-width:250px}.replay-controls{gap:5px;font-size:10px}.rally-replay h2{font-size:18px}}

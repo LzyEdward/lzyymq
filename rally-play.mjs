@@ -4,6 +4,7 @@ import {clamp, netHeightAt, solveShot} from './physics.mjs';
 import {reachableContact, approachingKill, crossesStrings, receiveIntercept, receivingTarget, strokeTiming} from './controls.mjs';
 import {smartStroke, strokeOutcome, racketPowerBoost, techniqueTarget} from './gameplay.mjs';
 import {directionalTarget} from './tactics.mjs';
+import {movementSettings} from './player-movement.mjs';
 
 // The auto runner must read a fast change of direction. Braking during
 // this split still permits an immediate manual step, lunge or swing.
@@ -132,11 +133,11 @@ export function meetsRacket(position,velocity,planned,feet,jump,pace=1) {
 
 // A small advantage for striking on the beat, with an early queue remaining
 // playable. Footwork and contact height dominate the quality score.
-export function playReturn({position,player,kind,target,speed,jump,stamina,assisted,stats,racketStyle,lead=1,pace=1,incomingSpeed=0}) {
+export function playReturn({position,player,kind,target,speed,jump,stamina,assisted,stats,racketStyle,lead=1,pace=1,incomingSpeed=0,bodyLoad=0}) {
   const timing=clamp(1-Math.abs(lead-.16)/.15,0,1);
   const touch=['drop','slicedrop','net','netcross','lift'].includes(kind);
   const preparation=clamp((lead-.26)/.40,0,1)*.095+clamp((.12-lead)/.10,0,1)*.10;
-  const shot=strokeOutcome({position,player,kind,target,speed,jump,assisted,incomingSpeed,
+  const shot=strokeOutcome({position,player,kind,target,speed,jump,assisted,incomingSpeed,bodyLoad,
     stamina:stamina*(.72+.28*stats.stamina),attackBonus:Math.max(0,stats.attack-1),
     qualityBonus:(stats.control-1)*.30+(touch?(stats.net-1)*.25:0)+timing*.025-preparation-.034});
   const attack=['smash','slicesmash','netkill'].includes(kind);
@@ -200,7 +201,8 @@ export function footSpeed(stats,energy,mode,sprint=0) {
   return base*stats.speed*fresh;
 }
 
-export function approachVelocity(pos,vel,target,top,dt) {
+export function approachVelocity(pos,vel,target,top,dt,settings) {
+  const tuning=settings?movementSettings(settings):{acceleration:1,braking:1,turn:1,assistance:1};
   const dx=target.x-pos.x,dz=target.z-pos.z,d=Math.hypot(dx,dz);
   // Brake along the incoming direction and push towards the next corner
   // independently. A diagonal cut must not wait for the old stride to stop.
@@ -209,10 +211,10 @@ export function approachVelocity(pos,vel,target,top,dt) {
   const offX=vel.x-nx*along,offZ=vel.z-nz*along;
   const sideSpeed=Math.hypot(offX,offZ);
   const step=Math.max(0,dt);
-  const desired=Math.min(top,Math.sqrt(Math.max(0,d-.004)*137),d*32);
-  const push=along<0?143:along>desired?100:82;
+  const desired=Math.min(top*tuning.assistance,Math.sqrt(Math.max(0,d-.004)*137*tuning.braking),d*32);
+  const push=along<0?143*tuning.turn:along>desired?100*tuning.braking:82*tuning.acceleration;
   const advance=clamp(desired-along,-push*step,push*step);
-  const brake=Math.min(1,step*128/Math.max(.001,sideSpeed));
+  const brake=Math.min(1,step*128*tuning.turn/Math.max(.001,sideSpeed));
   vel.x+=nx*advance-offX*brake;
   vel.z+=nz*advance-offZ*brake;
 }

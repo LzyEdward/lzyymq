@@ -1,0 +1,969 @@
+{
+  "version": "8.0.0",
+  "baseline": "02327a7",
+  "automatedTests": {
+    "pass": 353,
+    "fail": 0,
+    "command": "npm test"
+  },
+  "browserSuites": [
+    {
+      "id": "run-input-suite",
+      "pass": true,
+      "results": [
+        {
+          "name": "left",
+          "pass": true,
+          "contacts": [
+            {
+              "lane": -0.85,
+              "pass": true,
+              "hits": 1,
+              "delay": 0.567,
+              "error": 0.047,
+              "fault": null
+            },
+            {
+              "lane": 0.7,
+              "pass": true,
+              "hits": 1,
+              "delay": 0.567,
+              "error": 0.055,
+              "fault": null
+            },
+            {
+              "lane": -0.3,
+              "pass": true,
+              "hits": 1,
+              "delay": 0.567,
+              "error": 0.048,
+              "fault": null
+            },
+            {
+              "lane": 0.35,
+              "pass": true,
+              "hits": 1,
+              "delay": 0.567,
+              "error": 0.052,
+              "fault": null
+            },
+            {
+              "lane": 0,
+              "pass": true,
+              "hits": 1,
+              "delay": 0.567,
+              "error": 0.05,
+              "fault": null
+            },
+            {
+              "lane": 0.9,
+              "pass": true,
+              "hits": 1,
+              "delay": 0.567,
+              "error": 0.057,
+              "fault": null
+            }
+          ]
+        },
+        {
+          "name": "right",
+          "pass": true,
+          "contacts": [
+            {
+              "lane": -0.85,
+              "pass": true,
+              "hits": 1,
+              "delay": 0.567,
+              "error": 0.058,
+              "fault": null
+            },
+            {
+              "lane": 0.7,
+              "pass": true,
+              "hits": 1,
+              "delay": 0.567,
+              "error": 0.045,
+              "fault": null
+            },
+            {
+              "lane": -0.3,
+              "pass": true,
+              "hits": 1,
+              "delay": 0.567,
+              "error": 0.053,
+              "fault": null
+            },
+            {
+              "lane": 0.35,
+              "pass": true,
+              "hits": 1,
+              "delay": 0.567,
+              "error": 0.047,
+              "fault": null
+            },
+            {
+              "lane": 0,
+              "pass": true,
+              "hits": 1,
+              "delay": 0.567,
+              "error": 0.05,
+              "fault": null
+            },
+            {
+              "lane": 0.9,
+              "pass": true,
+              "hits": 1,
+              "delay": 0.567,
+              "error": 0.045,
+              "fault": null
+            }
+          ]
+        },
+        {
+          "name": "early-taps",
+          "pass": true,
+          "contacts": [
+            {
+              "lane": -0.85,
+              "pass": true,
+              "hits": 1,
+              "delay": 0.567,
+              "error": 0.045,
+              "fault": null
+            },
+            {
+              "lane": 0.7,
+              "pass": true,
+              "hits": 1,
+              "delay": 0.567,
+              "error": 0.044,
+              "fault": null
+            },
+            {
+              "lane": -0.3,
+              "pass": true,
+              "hits": 1,
+              "delay": 0.567,
+              "error": 0.044,
+              "fault": null
+            },
+            {
+              "lane": 0.35,
+              "pass": true,
+              "hits": 1,
+              "delay": 0.567,
+              "error": 0.044,
+              "fault": null
+            },
+            {
+              "lane": 0,
+              "pass": true,
+              "hits": 1,
+              "delay": 0.567,
+              "error": 0.044,
+              "fault": null
+            },
+            {
+              "lane": 0.9,
+              "pass": true,
+              "hits": 1,
+              "delay": 0.567,
+              "error": 0.044,
+              "fault": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "run-technique-test",
+      "pass": true,
+      "results": null
+    },
+    {
+      "id": "run-feel-test",
+      "pass": true,
+      "results": null
+    },
+    {
+      "id": "run-camera-test",
+      "pass": true,
+      "results": null
+    },
+    {
+      "id": "run-tactics-matches",
+      "pass": true,
+      "results": [
+        {
+          "difficulty": "easy",
+          "finished": true,
+          "score": [
+            11,
+            0
+          ],
+          "hits": 11,
+          "seconds": 51.74166666666437,
+          "methods": {
+            "smash": 9,
+            "netkill": 2
+          },
+          "opponentActions": {
+            "挑后场": 11
+          },
+          "playerShots": [
+            "smash",
+            "netkill"
+          ],
+          "energy": 91.43413145833335
+        },
+        {
+          "difficulty": "hard",
+          "finished": true,
+          "score": [
+            11,
+            0
+          ],
+          "hits": 15,
+          "seconds": 54.374999999997556,
+          "methods": {
+            "push": 4,
+            "smash": 5,
+            "netcross": 1,
+            "slicedrop": 1
+          },
+          "opponentActions": {
+            "勾对角": 4,
+            "挑后场": 1,
+            "搓网": 3,
+            "推后场": 1,
+            "停顿挑直线": 2,
+            "正手放网": 1,
+            "解围挑高": 1,
+            "直线高远": 1,
+            "被动挑球": 1
+          },
+          "playerShots": [
+            "push",
+            "smash",
+            "netcross",
+            "lift",
+            "slicedrop"
+          ],
+          "energy": 97.84018554036159
+        },
+        {
+          "difficulty": "master",
+          "finished": true,
+          "score": [
+            11,
+            1
+          ],
+          "hits": 34,
+          "seconds": 79.48333333334266,
+          "methods": {
+            "smash": 8,
+            "net": 1,
+            "netcross": 1,
+            "netkill": 1
+          },
+          "opponentActions": {
+            "正手放网": 6,
+            "推后场": 1,
+            "被动挑球": 3,
+            "搓网": 3,
+            "直线吊球": 1,
+            "直线点杀": 2,
+            "平抽穿越": 5,
+            "挑后场": 3,
+            "停顿挑直线": 2,
+            "勾对角": 2,
+            "卸力挡对角": 1,
+            "抢早推底角": 1,
+            "解围挑高": 2,
+            "扑球": 1,
+            "被动过渡高球": 1
+          },
+          "playerShots": [
+            "push",
+            "drive",
+            "smash",
+            "lift",
+            "net",
+            "netcross",
+            "netkill",
+            "drop"
+          ],
+          "energy": 91.61915530560445
+        },
+        {
+          "difficulty": "pro",
+          "finished": true,
+          "score": [
+            9,
+            11
+          ],
+          "hits": 71,
+          "seconds": 168.7333333333442,
+          "methods": {
+            "smash": 3,
+            "netcross": 3,
+            "net": 1,
+            "netkill": 1
+          },
+          "opponentActions": {
+            "搓网": 8,
+            "杀空当": 8,
+            "推后场": 4,
+            "挑后场": 2,
+            "被动挑球": 5,
+            "勾对角": 10,
+            "平抽穿越": 3,
+            "抢网放对角": 5,
+            "直线半杀跟进": 3,
+            "抢早推底角": 3,
+            "正手放网": 6,
+            "劈杀斜线": 3,
+            "抢点快抽": 2,
+            "借力挡直线": 1,
+            "劈吊对角": 2,
+            "停顿挑直线": 1,
+            "追身半杀": 1,
+            "直线点杀": 2,
+            "直线高远": 1,
+            "直线吊球": 1
+          },
+          "playerShots": [
+            "lift",
+            "net",
+            "drive",
+            "smash",
+            "push",
+            "netcross",
+            "clear",
+            "drop",
+            "netkill"
+          ],
+          "energy": 99.38845072387296
+        },
+        {
+          "difficulty": "legend",
+          "finished": true,
+          "score": [
+            3,
+            11
+          ],
+          "hits": 43,
+          "seconds": 118.05000000004001,
+          "methods": {
+            "smash": 2,
+            "netkill": 1
+          },
+          "opponentActions": {
+            "搓网": 4,
+            "杀空当": 6,
+            "劈杀斜线": 1,
+            "抢早推底角": 1,
+            "抢网放对角": 3,
+            "抢点快抽": 3,
+            "勾对角": 5,
+            "直线点杀": 5,
+            "被动挑球": 5,
+            "借力挡直线": 1,
+            "直线高远": 1,
+            "平抽穿越": 1,
+            "直线吊球": 1,
+            "劈吊对角": 1,
+            "挑后场": 1,
+            "停顿推身后": 1,
+            "直线半杀跟进": 1,
+            "正手放网": 1
+          },
+          "playerShots": [
+            "lift",
+            "net",
+            "clear",
+            "push",
+            "drive",
+            "netcross",
+            "smash",
+            "slicedrop",
+            "netkill"
+          ],
+          "energy": 99.43423522663353
+        }
+      ]
+    },
+    {
+      "id": "run-character-matches",
+      "pass": true,
+      "results": [
+        {
+          "profile": "balanced",
+          "finished": true,
+          "score": [
+            11,
+            1
+          ],
+          "hits": 113,
+          "actions": {
+            "正手放网": 11,
+            "勾对角": 11,
+            "收力吊空当": 7,
+            "搓网": 8,
+            "平抽穿越": 3,
+            "借力挡直线": 5,
+            "平抽压制": 3,
+            "高远拉开": 7,
+            "挑后场": 7,
+            "杀空当": 6,
+            "直线吊球": 3,
+            "停顿挑直线": 6,
+            "扑球": 2,
+            "被动过渡高球": 2,
+            "被动挑球": 7,
+            "卸力挡对角": 3,
+            "直线点杀": 3,
+            "推后场": 3,
+            "劈吊对角": 5,
+            "解围挑高": 4,
+            "直线半杀跟进": 4,
+            "追身点杀": 3,
+            "劈杀斜线": 1,
+            "抢早推底角": 1
+          },
+          "methods": {
+            "drop": 3,
+            "push": 5,
+            "net": 2
+          },
+          "intent": "chase",
+          "review": {
+            "playerWon": true,
+            "scoring": "winner",
+            "method": "drop",
+            "label": "网前制胜",
+            "detail": "拉后吊前",
+            "tip": "保持准备，观察对手是否改变回位。",
+            "construction": null,
+            "forced": false,
+            "completed": [
+              "nonSmash",
+              "combination"
+            ],
+            "unlocked": [],
+            "shot": "drop",
+            "scoreBefore": [
+              10,
+              1
+            ],
+            "rallyLength": 15,
+            "goal": 11
+          },
+          "geometry": 266
+        },
+        {
+          "profile": "attack",
+          "finished": true,
+          "score": [
+            11,
+            9
+          ],
+          "hits": 203,
+          "actions": {
+            "停顿挑直线": 16,
+            "平抽压制": 9,
+            "收力吊空当": 8,
+            "被动挑球": 23,
+            "正手放网": 13,
+            "扑球": 10,
+            "直线点杀": 9,
+            "勾对角": 8,
+            "挑后场": 8,
+            "突击追身": 6,
+            "平抽穿越": 8,
+            "杀空当": 14,
+            "劈杀斜线": 6,
+            "直线半杀跟进": 11,
+            "追身点杀": 7,
+            "搓网": 15,
+            "解围挑高": 6,
+            "卸力挡对角": 1,
+            "推后场": 5,
+            "劈吊对角": 2,
+            "直线吊球": 6,
+            "借力挡直线": 3,
+            "抢早推底角": 2,
+            "高远拉开": 3,
+            "直线高远": 3,
+            "斜线高远": 2
+          },
+          "methods": {
+            "drop": 3,
+            "net": 1,
+            "push": 6
+          },
+          "intent": "clutch",
+          "review": {
+            "playerWon": true,
+            "scoring": "winner",
+            "method": "push",
+            "label": "落点制胜",
+            "detail": "左右调动",
+            "tip": "保持准备，观察对手是否改变回位。",
+            "construction": null,
+            "forced": false,
+            "completed": [
+              "nonSmash",
+              "combination"
+            ],
+            "unlocked": [],
+            "shot": "push",
+            "scoreBefore": [
+              10,
+              9
+            ],
+            "rallyLength": 9,
+            "goal": 11
+          },
+          "geometry": 266
+        },
+        {
+          "profile": "netpress",
+          "finished": true,
+          "score": [
+            11,
+            8
+          ],
+          "hits": 138,
+          "actions": {
+            "正手放网": 20,
+            "搓网": 11,
+            "扑球": 12,
+            "杀空当": 12,
+            "挑后场": 8,
+            "直线点杀": 3,
+            "平抽穿越": 3,
+            "劈杀斜线": 3,
+            "勾对角": 11,
+            "追身点杀": 5,
+            "被动挑球": 5,
+            "借力挡直线": 2,
+            "解围挑高": 2,
+            "斜线高远": 2,
+            "推后场": 3,
+            "卸力挡对角": 3,
+            "高远拉开": 6,
+            "停顿挑直线": 8,
+            "直线吊球": 6,
+            "收力吊空当": 4,
+            "抢早推底角": 4,
+            "直线半杀跟进": 4,
+            "推追身": 1,
+            "劈吊对角": 2,
+            "直线高远": 1,
+            "平抽压制": 1
+          },
+          "methods": {
+            "push": 7,
+            "drop": 1
+          },
+          "intent": "chase",
+          "review": {
+            "playerWon": true,
+            "scoring": "forced",
+            "method": "push",
+            "label": "逼迫失误",
+            "detail": "压反手",
+            "tip": "保持准备，观察对手是否改变回位。",
+            "construction": null,
+            "forced": true,
+            "completed": [
+              "nonSmash",
+              "combination"
+            ],
+            "unlocked": [],
+            "shot": "push",
+            "scoreBefore": [
+              10,
+              8
+            ],
+            "rallyLength": 13,
+            "goal": 11
+          },
+          "geometry": 266
+        },
+        {
+          "profile": "defend",
+          "finished": true,
+          "score": [
+            11,
+            2
+          ],
+          "hits": 184,
+          "actions": {
+            "正手放网": 13,
+            "搓网": 9,
+            "收力吊空当": 10,
+            "平抽穿越": 9,
+            "直线点杀": 4,
+            "扑球": 6,
+            "推后场": 3,
+            "直线吊球": 9,
+            "被动挑球": 28,
+            "解围挑高": 9,
+            "斜线高远": 6,
+            "高远拉开": 9,
+            "挑后场": 9,
+            "停顿挑直线": 10,
+            "借力挡直线": 6,
+            "卸力挡对角": 9,
+            "直线高远": 5,
+            "劈杀斜线": 4,
+            "杀空当": 6,
+            "劈吊对角": 8,
+            "勾对角": 4,
+            "突击追身": 3,
+            "追身点杀": 3,
+            "直线半杀跟进": 4,
+            "平抽压制": 1
+          },
+          "methods": {
+            "push": 7,
+            "drop": 2
+          },
+          "intent": "chase",
+          "review": {
+            "playerWon": true,
+            "scoring": "winner",
+            "method": "push",
+            "label": "落点制胜",
+            "detail": "搓网后推底角",
+            "tip": "保持准备，观察对手是否改变回位。",
+            "construction": "flick",
+            "forced": false,
+            "completed": [
+              "nonSmash",
+              "combination"
+            ],
+            "unlocked": [],
+            "shot": "push",
+            "scoreBefore": [
+              10,
+              2
+            ],
+            "rallyLength": 45,
+            "goal": 11
+          },
+          "geometry": 266
+        },
+        {
+          "profile": "counter",
+          "finished": true,
+          "score": [
+            11,
+            9
+          ],
+          "hits": 300,
+          "actions": {
+            "停顿挑直线": 23,
+            "突击追身": 6,
+            "直线点杀": 3,
+            "被动挑球": 53,
+            "正手放网": 9,
+            "杀空当": 18,
+            "搓网": 13,
+            "扑球": 12,
+            "平抽压制": 8,
+            "挑后场": 16,
+            "收力吊空当": 18,
+            "借力挡直线": 12,
+            "高远拉开": 19,
+            "直线半杀跟进": 6,
+            "劈杀斜线": 5,
+            "勾对角": 5,
+            "直线吊球": 15,
+            "解围挑高": 21,
+            "被动过渡高球": 1,
+            "斜线高远": 4,
+            "推后场": 3,
+            "直线高远": 8,
+            "劈吊对角": 8,
+            "抢早推底角": 5,
+            "平抽穿越": 4,
+            "卸力挡对角": 7
+          },
+          "methods": {
+            "drop": 4,
+            "push": 4,
+            "net": 1
+          },
+          "intent": "clutch",
+          "review": {
+            "playerWon": true,
+            "scoring": "winner",
+            "method": "drop",
+            "label": "网前制胜",
+            "detail": "拉后吊前",
+            "tip": "保持准备，观察对手是否改变回位。",
+            "construction": null,
+            "forced": false,
+            "completed": [
+              "nonSmash",
+              "combination"
+            ],
+            "unlocked": [],
+            "shot": "drop",
+            "scoreBefore": [
+              10,
+              9
+            ],
+            "rallyLength": 62,
+            "goal": 11
+          },
+          "geometry": 266
+        }
+      ]
+    }
+  ],
+  "drills": [
+    {
+      "id": "drill-pounce",
+      "completed": 8,
+      "success": 8
+    },
+    {
+      "id": "drill-serveReceive",
+      "completed": 8,
+      "success": 8
+    },
+    {
+      "id": "drill-recovery",
+      "completed": 8,
+      "success": 8
+    }
+  ],
+  "mobileOverflowPixels": 0,
+  "browserErrors": [],
+  "online": {
+    "errors": [],
+    "checks": [
+      "separate identities joined the same room",
+      "both seats move independently with player-relative controls",
+      "serve and return confirmed by authoritative snapshots",
+      "reload preserved score and accepted new input sequence immediately",
+      "complete 11-point game and alternating first server on rematch"
+    ],
+    "network": [
+      "2 ms · 抖动 3 ms · 输入已确认 1494",
+      "1 ms · 抖动 4 ms · 输入已确认 1190"
+    ],
+    "pass": true
+  },
+  "simulatedNetwork": {
+    "oneWayDelayMs": [
+      18,
+      75
+    ],
+    "ordering": "preserved",
+    "report": {
+      "errors": [],
+      "checks": [
+        "separate identities joined the same room",
+        "both seats move independently with player-relative controls",
+        "serve and return confirmed by authoritative snapshots",
+        "reload preserved score and accepted new input sequence immediately",
+        "complete 11-point game and alternating first server on rematch"
+      ],
+      "network": [
+        "98 ms · 抖动 24 ms · 输入已确认 1492",
+        "108 ms · 抖动 17 ms · 输入已确认 1289"
+      ],
+      "pass": true
+    }
+  },
+  "preferences": {
+    "pass": true,
+    "errors": [],
+    "failedRequests": [],
+    "preservedSpeed": 77,
+    "movement": {
+      "acceleration": 0.65,
+      "braking": 1.2,
+      "turn": 0.8,
+      "assistance": 0.75
+    },
+    "serveSettings": {
+      "style": "flick",
+      "placement": "wide"
+    },
+    "courtFraming": "high",
+    "pauseAndHomeAgree": true
+  },
+  "tenMinuteRenderedSession": {
+    "errors": [],
+    "type": "real animation frames",
+    "frames": 35998,
+    "durationSeconds": 600,
+    "averageFps": 60,
+    "medianMs": 16.7,
+    "p95Ms": 16.9,
+    "first300Fps": 59.4,
+    "last300Fps": 60,
+    "memoryStart": {
+      "geometries": 189,
+      "textures": 53
+    },
+    "memoryEnd": {
+      "geometries": 233,
+      "textures": 53
+    },
+    "viewport": [
+      1280,
+      800
+    ],
+    "pixelRatio": 0.9486832980505138,
+    "quality": "balanced",
+    "drawCalls": 166,
+    "triangles": 1336726,
+    "hits": 231,
+    "points": [
+      0,
+      0
+    ]
+  },
+  "twoMinuteResourceSamples": {
+    "errors": [],
+    "type": "real animation frames",
+    "frames": 7197,
+    "durationSeconds": 120,
+    "averageFps": 60,
+    "medianMs": 16.7,
+    "p95Ms": 16.8,
+    "first300Fps": 59.1,
+    "last300Fps": 60,
+    "memoryStart": {
+      "geometries": 189,
+      "textures": 53
+    },
+    "memoryEnd": {
+      "geometries": 233,
+      "textures": 53
+    },
+    "memorySamples": [
+      {
+        "seconds": 0,
+        "geometries": 189,
+        "textures": 53
+      },
+      {
+        "seconds": 10,
+        "geometries": 232,
+        "textures": 53
+      },
+      {
+        "seconds": 20,
+        "geometries": 232,
+        "textures": 53
+      },
+      {
+        "seconds": 30,
+        "geometries": 233,
+        "textures": 53
+      },
+      {
+        "seconds": 40,
+        "geometries": 233,
+        "textures": 53
+      },
+      {
+        "seconds": 50,
+        "geometries": 233,
+        "textures": 53
+      },
+      {
+        "seconds": 60,
+        "geometries": 233,
+        "textures": 53
+      },
+      {
+        "seconds": 70,
+        "geometries": 233,
+        "textures": 53
+      },
+      {
+        "seconds": 80,
+        "geometries": 233,
+        "textures": 53
+      },
+      {
+        "seconds": 90,
+        "geometries": 233,
+        "textures": 53
+      },
+      {
+        "seconds": 100,
+        "geometries": 233,
+        "textures": 53
+      },
+      {
+        "seconds": 110,
+        "geometries": 233,
+        "textures": 53
+      }
+    ],
+    "viewport": [
+      1280,
+      800
+    ],
+    "pixelRatio": 0.9486832980505138,
+    "quality": "balanced",
+    "drawCalls": 169,
+    "triangles": 1340218,
+    "hits": 48,
+    "points": [
+      0,
+      0
+    ]
+  },
+  "limits": [
+    "同一主机的两个隔离浏览器，未使用两台实体电脑",
+    "帧率为本机 Edge 无头渲染采样，不代表其他设备",
+    "回放为单机和训练的俯视轨迹记录",
+    "GitHub Pages 单机前端，联机需要 Node.js 服务"
+  ],
+  "externalNetworkBlockedAndContextRecovery": {
+    "errors": [],
+    "blockedExternal": [],
+    "failures": [],
+    "context": {
+      "type": "context recovery",
+      "before": {
+        "score": [
+          3,
+          2
+        ],
+        "timer": 0,
+        "hits": 0
+      },
+      "frozen": {
+        "timer": 0.016666666666666666,
+        "hits": 0,
+        "loopStopped": true,
+        "frames": 67
+      },
+      "after": {
+        "score": [
+          3,
+          2
+        ],
+        "timer": 0.016666666666666666,
+        "hits": 0,
+        "screen": "pause",
+        "loopRunning": true,
+        "frames": 69
+      },
+      "passed": true
+    },
+    "pass": true
+  }
+}
